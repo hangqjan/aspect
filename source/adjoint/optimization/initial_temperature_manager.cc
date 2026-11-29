@@ -214,32 +214,6 @@ namespace aspect
 
 
 
-    template <int dim>
-    void
-    Manager<dim>::set_terminal_temperature_observation_from_current_state()
-    {
-      capture_terminal_observation_from_current_state(AdvectionField::temperature());
-    }
-
-    template <int dim>
-    void
-    Manager<dim>::capture_terminal_observation_from_current_state(
-      const AdvectionField &field)
-    {
-      bool installed = false;
-      for (const auto &objective : objective_manager.get_active_plugins())
-        if (auto *scalar_objective =
-              dynamic_cast<TerminalScalarFieldMisfit<dim> *>(objective.get());
-            scalar_objective != nullptr && scalar_objective->observes_field(field))
-          {
-            scalar_objective->set_discrete_terminal_observation(simulator->solution);
-            installed = true;
-          }
-      AssertThrow(installed,
-                  ExcMessage("A compatible terminal scalar-field objective is required "
-                             "for a synthetic observation."));
-    }
-
 
 
     template <int dim>

@@ -218,9 +218,24 @@ namespace aspect
 
           manager.report_mpi_adjoint_memory_checkpoint("before terminal objective assembly",
                                                        &final_snapshot.solution.get());
+          const bool output_terminal_seed_diagnostics =
+            manager.diagnostics_manager.output_terminal_seed_diagnostics_enabled();
+          if (output_terminal_seed_diagnostics)
+            manager.diagnostics_manager.begin_terminal_seed_diagnostics();
           reverse_state.objective_values = manager.objective_manager.evaluate_terminal_objectives();
+          if (output_terminal_seed_diagnostics)
+            manager.diagnostics_manager.record_terminal_objective_evaluation();
+          // Running Stokes objectives are added to the completed value map
+          // below. Preserve the terminal-only evaluation for this optional
+          // read-only writer, and only copy it when diagnostics are enabled.
+          std::map<std::string, double> terminal_objective_values;
+          if (output_terminal_seed_diagnostics)
+            terminal_objective_values = reverse_state.objective_values;
           manager.objective_manager.assemble_terminal_advection_field_right_hand_side(
             AdvectionField::temperature(), temperature_adjoints[0]);
+          if (output_terminal_seed_diagnostics)
+            manager.diagnostics_manager.report_terminal_seed(
+              AdvectionField::temperature(), terminal_objective_values, temperature_adjoints[0]);
           // For J=Phi(q_N)+sum_n L_n(q_n), initialize lambda_N with
           // dPhi/dq_N. Running Stokes objectives were accumulated during the
           // forward pass because their scalar values require the accepted
@@ -231,8 +246,14 @@ namespace aspect
           manager.report_mpi_adjoint_memory_checkpoint("after terminal temperature objective assembly",
                                                        &temperature_adjoints[0]);
           for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
-            manager.objective_manager.assemble_terminal_advection_field_right_hand_side(
-              AdvectionField::composition(c), composition_adjoints[c][0]);
+            {
+              const AdvectionField composition_field = AdvectionField::composition(c);
+              manager.objective_manager.assemble_terminal_advection_field_right_hand_side(
+                composition_field, composition_adjoints[c][0]);
+              if (output_terminal_seed_diagnostics)
+                manager.diagnostics_manager.report_terminal_seed(
+                  composition_field, terminal_objective_values, composition_adjoints[c][0]);
+            }
 
           if (manager.run_material_model_adjoint_vjp_diagnostic)
             manager.run_material_model_adjoint_vjp_test(final_snapshot);

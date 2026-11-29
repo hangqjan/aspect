@@ -1,0 +1,16 @@
+# Structured-data representation of exactly the same terminal llsvp target.
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/observation_tests/composition_common.prm
+
+subsection Adjoint
+  subsection Composition field
+    set Observation source = file
+
+    subsection Observation file
+      set Format          = structured data
+      # The mixed-case input exercises the reader's case-insensitive name lookup.
+      set Data column     = LLSVP
+      set Data directory  = $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/observation_tests
+      set Data file name  = composition_truth.txt
+    end
+  end
+end

@@ -252,12 +252,6 @@ namespace aspect
          */
         const InitialTemperatureControl<dim> &get_initial_temperature_control_space();
 
-        /** Capture the current terminal state as the temperature observation. */
-        void set_terminal_temperature_observation_from_current_state();
-
-        /** Capture the current terminal state for all compatible scalar objectives. */
-        void capture_terminal_observation_from_current_state(const AdvectionField &field);
-
         /**
          * Evaluate an initial-temperature control from the canonical in-memory
          * baseline. When @p l2_gradient is non-null, run the matching reverse

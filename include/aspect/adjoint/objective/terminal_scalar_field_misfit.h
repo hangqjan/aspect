@@ -36,10 +36,6 @@ namespace aspect
           const AdvectionField &advection_field,
           LinearAlgebra::BlockVector &right_hand_side) const override;
 
-        bool observes_field(const AdvectionField &field) const;
-        void set_discrete_terminal_observation(const LinearAlgebra::BlockVector &state);
-        void clear_discrete_terminal_observation();
-
       protected:
         virtual AdvectionField observed_field() const = 0;
 

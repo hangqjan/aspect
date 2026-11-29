@@ -96,11 +96,11 @@ namespace aspect
           {
             fe_values.reinit(cell);
             fe_values[extractor].get_function_values(this->get_solution(), values);
-            if (observation.is_discrete())
-              fe_values[extractor].get_function_values(observation.discrete_state(), observed_values);
+            if (observation.uses_materialized_file())
+              fe_values[extractor].get_function_values(observation.file_state(), observed_values);
             for (unsigned int q = 0; q < quadrature.size(); ++q)
               {
-                const double observed = observation.is_discrete()
+                const double observed = observation.uses_materialized_file()
                                         ? observed_values[q]
                                         : observation.value(fe_values.quadrature_point(q));
                 const double residual = values[q] - observed;
@@ -137,13 +137,13 @@ namespace aspect
           {
             fe_values.reinit(cell);
             fe_values[extractor].get_function_values(this->get_solution(), values);
-            if (observation.is_discrete())
-              fe_values[extractor].get_function_values(observation.discrete_state(), observed_values);
+            if (observation.uses_materialized_file())
+              fe_values[extractor].get_function_values(observation.file_state(), observed_values);
             local_rhs = 0.0;
             cell->get_dof_indices(dof_indices);
             for (unsigned int q = 0; q < quadrature.size(); ++q)
               {
-                const double observed = observation.is_discrete()
+                const double observed = observation.uses_materialized_file()
                                         ? observed_values[q]
                                         : observation.value(fe_values.quadrature_point(q));
                 const double seed = weight(fe_values.quadrature_point(q)) * (values[q] - observed);
@@ -153,25 +153,6 @@ namespace aspect
               }
             this->get_current_constraints().distribute_local_to_global(local_rhs, dof_indices, rhs);
           }
-    }
-
-    template <int dim>
-    bool TerminalScalarFieldMisfit<dim>::observes_field(const AdvectionField &field) const
-    {
-      return field.field_index() == observed_field().field_index();
-    }
-
-    template <int dim>
-    void TerminalScalarFieldMisfit<dim>::set_discrete_terminal_observation(
-      const LinearAlgebra::BlockVector &state)
-    {
-      observation.set_discrete_state(state);
-    }
-
-    template <int dim>
-    void TerminalScalarFieldMisfit<dim>::clear_discrete_terminal_observation()
-    {
-      observation.clear_discrete_state();
     }
   }
 }

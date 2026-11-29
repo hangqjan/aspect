@@ -1,0 +1,10 @@
+# EXPECTED-ERROR: Could not successfully read in the file header
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/observation_tests/temperature_file.prm
+
+subsection Adjoint
+  subsection Temperature field
+    subsection Observation file
+      set Data file name = invalid_metadata.txt
+    end
+  end
+end

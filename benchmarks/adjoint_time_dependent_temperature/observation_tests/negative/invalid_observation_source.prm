@@ -1,0 +1,8 @@
+# EXPECTED-ERROR: Observation source
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/observation_tests/temperature_function.prm
+
+subsection Adjoint
+  subsection Temperature field
+    set Observation source = captured
+  end
+end

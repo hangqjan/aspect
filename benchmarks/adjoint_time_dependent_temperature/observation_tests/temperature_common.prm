@@ -1,0 +1,123 @@
+# Shared Cartesian fixture for terminal temperature-volume observations.
+# The terminal state is the exactly constant field T=1/2.  The accompanying
+# structured data files deliberately contain a decoy column before the named
+# temperature column so that the reader must honor `Data column`.
+
+set Dimension                              = 2
+set CFL number                             = 1
+set End time                               = 0.01
+set Output directory                       = output-adjoint-volume-observation-temperature
+set Pressure normalization                 = surface
+set Surface pressure                       = 0
+set Use years instead of seconds           = false
+set Nonlinear solver scheme                = single Advection, single Stokes, adjoint temperature
+set Maximum time step                      = 0.01
+
+subsection Adjoint
+  set List of objectives = temperature field
+
+  subsection Diagnostics
+    # This read-only diagnostic is required by run_volume_observation_equivalence.py.
+    set Output terminal seed diagnostics = true
+  end
+
+  subsection Temperature field
+    set Observation source = function
+    set Coordinate system  = cartesian
+
+    subsection Target function
+      set Function constants  = target=0.5
+      set Variable names      = x,y
+      set Function expression = target
+    end
+
+    subsection Weight function
+      set Variable names      = x,y
+      set Function expression = 1
+    end
+  end
+end
+
+subsection Termination criteria
+  set Termination criteria = end step
+  set End step             = 1
+end
+
+subsection Formulation
+  set Formulation = Boussinesq approximation
+end
+
+subsection Geometry model
+  set Model name = box
+
+  subsection Box
+    set X extent = 1
+    set Y extent = 1
+    set Z extent = 1
+  end
+end
+
+subsection Initial temperature model
+  set Model name = function
+
+  subsection Function
+    set Variable names      = x,y
+    set Function expression = 0.5
+  end
+end
+
+subsection Boundary temperature model
+  set List of model names                    = box
+  set Fixed temperature boundary indicators  = bottom, top
+
+  subsection Box
+    set Bottom temperature = 0.5
+    set Top temperature    = 0.5
+  end
+end
+
+subsection Boundary velocity model
+  set Tangential velocity boundary indicators = left, right, bottom, top
+end
+
+subsection Gravity model
+  set Model name = vertical
+
+  subsection Vertical
+    set Magnitude = 1
+  end
+end
+
+subsection Material model
+  set Model name = simple
+
+  subsection Simple model
+    set Reference density             = 1
+    set Reference specific heat       = 1
+    set Reference temperature         = 0
+    set Thermal conductivity          = 1e-6
+    set Thermal expansion coefficient = 1e-3
+    set Viscosity                     = 1
+  end
+end
+
+subsection Discretization
+  set Stokes velocity polynomial degree             = 2
+  set Temperature polynomial degree                 = 2
+  set Use discontinuous temperature discretization  = false
+end
+
+subsection Mesh refinement
+  set Initial adaptive refinement        = 0
+  set Initial global refinement          = 1
+  set Time steps between mesh refinement = 0
+end
+
+subsection Checkpointing
+  set Time between checkpoint  = 0
+  set Steps between checkpoint = 0
+end
+
+subsection Postprocess
+  set List of postprocessors =
+end

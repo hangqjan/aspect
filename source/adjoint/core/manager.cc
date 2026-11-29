@@ -282,6 +282,12 @@ namespace aspect
                             "around replay reconstruction and the first reverse "
                             "Stokes setup. This is an allocation-free diagnostic for "
                             "the experimental MPI reverse path.");
+          prm.declare_entry("Output terminal seed diagnostics", "false",
+                            Patterns::Bool(),
+                            "Write rank-local, read-only snapshots of terminal "
+                            "advection seeds after their production assembly. This "
+                            "diagnostic neither evaluates objectives nor changes the "
+                            "reverse recurrence.");
           prm.declare_entry("Trajectory Stokes recovery tolerance", "1e-8",
                             Patterns::Double(0.0),
                             "Maximum permitted relative velocity and "
@@ -508,6 +514,8 @@ namespace aspect
             requested_append_failure_step < 0
             ? numbers::invalid_unsigned_int
             : static_cast<unsigned int>(requested_append_failure_step);
+          diagnostics_manager.set_output_terminal_seed_diagnostics(
+            prm.get_bool("Output terminal seed diagnostics"));
           run_trajectory_stokes_recovery_check =
             prm.get_bool("Run trajectory Stokes recovery diagnostic");
           run_matrix_free_cold_rebuild_diagnostic =

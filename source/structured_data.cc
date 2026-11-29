@@ -1741,14 +1741,24 @@ namespace aspect
 
       if (slice_data == true)
         {
-          slice_lookup = std::make_unique<Utilities::StructuredDataLookup<3>> (n_components,
-                                                                                this->scale_factor);
+          // The no-component constructor discovers the named data columns
+          // from the file header. In particular, do not pass the invalid
+          // unsigned-int sentinel to the fixed-component constructor: that
+          // constructor sizes its storage immediately.
+          slice_lookup = n_components == numbers::invalid_unsigned_int
+                         ? std::make_unique<Utilities::StructuredDataLookup<3>>(
+                             this->scale_factor)
+                         : std::make_unique<Utilities::StructuredDataLookup<3>>(
+                             n_components, this->scale_factor);
           slice_lookup->load_file(filename, this->get_mpi_communicator());
         }
       else
         {
-          lookup = std::make_unique<Utilities::StructuredDataLookup<dim>> (n_components,
-                                                                            this->scale_factor);
+          lookup = n_components == numbers::invalid_unsigned_int
+                   ? std::make_unique<Utilities::StructuredDataLookup<dim>>(
+                       this->scale_factor)
+                   : std::make_unique<Utilities::StructuredDataLookup<dim>>(
+                       n_components, this->scale_factor);
           lookup->load_file(filename, this->get_mpi_communicator());
         }
     }

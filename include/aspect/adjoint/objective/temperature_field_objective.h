@@ -47,13 +47,6 @@ namespace aspect
         void
         parse_parameters (ParameterHandler &prm) override;
 
-        /** Use a copied terminal state as the temperature observation. */
-        void
-        set_discrete_terminal_observation(const LinearAlgebra::BlockVector &observation);
-
-        void
-        clear_discrete_terminal_observation();
-
       private:
         AdvectionField observed_field() const override;
     };

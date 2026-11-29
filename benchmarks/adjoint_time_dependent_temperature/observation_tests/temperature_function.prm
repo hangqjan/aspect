@@ -1,0 +1,2 @@
+# Function representation of the terminal temperature target.
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/observation_tests/temperature_common.prm

@@ -1,0 +1,15 @@
+# Structured-data representation of exactly the same terminal temperature target.
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/observation_tests/temperature_common.prm
+
+subsection Adjoint
+  subsection Temperature field
+    set Observation source = file
+
+    subsection Observation file
+      set Format          = structured data
+      set Data column     = temperature
+      set Data directory  = $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/observation_tests
+      set Data file name  = temperature_truth.txt
+    end
+  end
+end

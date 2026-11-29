@@ -12,9 +12,12 @@
 #ifndef _aspect_adjoint_diagnostics_diagnostics_h
 #define _aspect_adjoint_diagnostics_diagnostics_h
 
+#include <aspect/advection_field.h>
 #include <aspect/adjoint/operators/advection_adjoint_calculator.h>
 #include <aspect/adjoint/time_dependent/trajectory_store.h>
 #include <aspect/simulator_access.h>
+
+#include <map>
 
 namespace aspect
 {
@@ -113,6 +116,33 @@ namespace aspect
           void
           set_output_memory_checkpoints(const bool enabled);
 
+          /** Enable or disable the terminal advection-seed diagnostic output. */
+          void
+          set_output_terminal_seed_diagnostics(const bool enabled);
+
+          /** Return whether terminal advection-seed diagnostics are enabled. */
+          bool
+          output_terminal_seed_diagnostics_enabled() const;
+
+          /** Reset the opt-in terminal-objective evaluation counter. */
+          void
+          begin_terminal_seed_diagnostics();
+
+          /** Record the return from the existing terminal objective evaluation. */
+          void
+          record_terminal_objective_evaluation();
+
+          /**
+           * Write a read-only snapshot of an already assembled terminal
+           * advection seed. This routine never evaluates an objective or
+           * changes the supplied vector.
+           */
+          void
+          report_terminal_seed(
+            const AdvectionField &advection_field,
+            const std::map<std::string, double> &terminal_objective_values,
+            const LinearAlgebra::BlockVector &seed) const;
+
           /** Report durable trajectory storage and the active replay cache. */
           void
           report_trajectory(
@@ -134,6 +164,8 @@ namespace aspect
 
         private:
           bool output_memory_checkpoints = false;
+          bool output_terminal_seed_diagnostics = false;
+          unsigned int terminal_objective_evaluation_count = 0;
       };
     }
   }

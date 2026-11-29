@@ -1,0 +1,10 @@
+# EXPECTED-ERROR: Slicing an ascii dataset is only supported when using a spherical shell geometry
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/observation_tests/temperature_file.prm
+
+subsection Adjoint
+  subsection Temperature field
+    subsection Observation file
+      set Slice dataset in 2D plane = true
+    end
+  end
+end

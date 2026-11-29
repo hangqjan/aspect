@@ -25,19 +25,6 @@ namespace aspect
     }
 
     template <int dim>
-    void CompositionFieldObjective<dim>::set_discrete_terminal_observation(
-      const LinearAlgebra::BlockVector &state)
-    {
-      TerminalScalarFieldMisfit<dim>::set_discrete_terminal_observation(state);
-    }
-
-    template <int dim>
-    void CompositionFieldObjective<dim>::clear_discrete_terminal_observation()
-    {
-      TerminalScalarFieldMisfit<dim>::clear_discrete_terminal_observation();
-    }
-
-    template <int dim>
     void CompositionFieldObjective<dim>::declare_parameters(ParameterHandler &prm)
     {
       prm.enter_subsection("Adjoint");

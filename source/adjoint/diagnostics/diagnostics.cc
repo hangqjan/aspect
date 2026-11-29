@@ -16,6 +16,8 @@
 #include <deal.II/base/mpi.h>
 #include <deal.II/base/utilities.h>
 
+#include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 
@@ -188,6 +190,126 @@ namespace aspect
       Manager<dim>::set_output_memory_checkpoints(const bool enabled)
       {
         output_memory_checkpoints = enabled;
+      }
+
+
+      template <int dim>
+      void
+      Manager<dim>::set_output_terminal_seed_diagnostics(const bool enabled)
+      {
+        output_terminal_seed_diagnostics = enabled;
+      }
+
+
+
+      template <int dim>
+      bool
+      Manager<dim>::output_terminal_seed_diagnostics_enabled() const
+      {
+        return output_terminal_seed_diagnostics;
+      }
+
+
+      template <int dim>
+      void
+      Manager<dim>::begin_terminal_seed_diagnostics()
+      {
+        if (output_terminal_seed_diagnostics)
+          terminal_objective_evaluation_count = 0;
+      }
+
+
+
+      template <int dim>
+      void
+      Manager<dim>::record_terminal_objective_evaluation()
+      {
+        if (output_terminal_seed_diagnostics)
+          ++terminal_objective_evaluation_count;
+      }
+
+
+
+      template <int dim>
+      void
+      Manager<dim>::report_terminal_seed(
+        const AdvectionField &advection_field,
+        const std::map<std::string, double> &terminal_objective_values,
+        const LinearAlgebra::BlockVector &seed) const
+      {
+        if (!output_terminal_seed_diagnostics)
+          return;
+
+        const unsigned int rank =
+          Utilities::MPI::this_mpi_process(this->get_mpi_communicator());
+        const unsigned int selected_block =
+          advection_field.block_index(this->introspection());
+        const int composition_index = advection_field.is_temperature()
+                                      ? -1
+                                      : static_cast<int>(advection_field.compositional_variable);
+        const std::string field_file_stem =
+          advection_field.is_temperature()
+          ? "temperature"
+          : "composition_" + Utilities::int_to_string(advection_field.compositional_variable);
+        const std::string field_name =
+          advection_field.is_temperature()
+          ? "temperature"
+          : this->introspection().name_for_compositional_index(
+              advection_field.compositional_variable);
+        const std::string filename =
+          this->get_output_directory()
+          + "adjoint_terminal_seed_" + field_file_stem + "_rank_"
+          + Utilities::int_to_string(rank, 5) + ".txt";
+
+        std::ofstream output(filename);
+        AssertThrow(output,
+                    ExcMessage("Could not write terminal-seed diagnostics file '"
+                               + filename + "'."));
+        output << std::setprecision(17);
+        output << "# ASPECT_ADJOINT_TERMINAL_SEED_V1\n";
+        output << "# field_type\t"
+               << (advection_field.is_temperature() ? "temperature" : "composition")
+               << '\n';
+        output << "# field_index\t" << advection_field.field_index() << '\n';
+        output << "# composition_index\t" << composition_index << '\n';
+        output << "# field_name\t" << field_name << '\n';
+        output << "# selected_block\t" << selected_block << '\n';
+        output << "# global_vector_size\t" << seed.size() << '\n';
+        output << "# terminal_objective_evaluation_count\t"
+               << terminal_objective_evaluation_count << '\n';
+        output << "# global_l2_norm\t" << seed.l2_norm() << '\n';
+        for (const auto &objective_value : terminal_objective_values)
+          output << "# objective\t" << objective_value.first << '\t'
+                 << objective_value.second << '\n';
+
+        types::global_dof_index block_offset = 0;
+        for (unsigned int block = 0; block < seed.n_blocks(); ++block)
+          {
+            AssertThrow(seed.block(block).size()
+                        == this->introspection().system_dofs_per_block[block],
+                        ExcInternalError());
+            output << "# block_offset\t" << block << '\t' << block_offset << '\n';
+            output << "# block_size\t" << block << '\t'
+                   << seed.block(block).size() << '\n';
+            output << "# block_l2_norm\t" << block << '\t'
+                   << seed.block(block).l2_norm() << '\n';
+            block_offset += this->introspection().system_dofs_per_block[block];
+          }
+
+        output << "# global_dof_index\tvalue\n";
+        block_offset = 0;
+        for (unsigned int block = 0; block < seed.n_blocks(); ++block)
+          {
+            const IndexSet &locally_owned = seed.block(block).locally_owned_elements();
+            for (const types::global_dof_index local_index : locally_owned)
+              {
+                const types::global_dof_index global_index = block_offset + local_index;
+                AssertIndexRange(global_index, seed.size());
+                output << global_index << '\t'
+                       << seed.block(block)(local_index) << '\n';
+              }
+            block_offset += this->introspection().system_dofs_per_block[block];
+          }
       }
 
 

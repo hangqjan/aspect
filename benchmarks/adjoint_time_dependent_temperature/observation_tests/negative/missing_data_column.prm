@@ -1,0 +1,10 @@
+# EXPECTED-ERROR: There is no data column named absent_column
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/observation_tests/temperature_file.prm
+
+subsection Adjoint
+  subsection Temperature field
+    subsection Observation file
+      set Data column = absent_column
+    end
+  end
+end

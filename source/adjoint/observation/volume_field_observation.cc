@@ -8,8 +8,6 @@
 
 #include <aspect/geometry_model/interface.h>
 
-#include <deal.II/numerics/vector_tools.h>
-
 namespace aspect
 {
   namespace Adjoint
@@ -45,15 +43,21 @@ namespace aspect
         }
         prm.leave_subsection();
 
-        Utilities::AsciiDataInitial<dim>::declare_parameters(
-          prm, ".", "observation.txt", "Observation file");
+        StructuredDataVolumeFieldReader<dim>::declare_parameters(prm);
       }
 
       template <int dim>
       void VolumeFieldObservation<dim>::parse_parameters(ParameterHandler &prm)
       {
         const std::string source_name = prm.get("Observation source");
-        source = source_name == "function" ? Source::function : Source::structured_file;
+        if (source_name == "function")
+          source = Source::function;
+        else if (source_name == "file")
+          source = Source::file;
+        else
+          AssertThrow(false,
+                      ExcMessage("Unsupported terminal observation source '" + source_name +
+                                 "'. Supported sources: function, file."));
         coordinate_system = Utilities::Coordinates::string_to_coordinate_system(
                               prm.get("Coordinate system"));
 
@@ -72,62 +76,35 @@ namespace aspect
         }
         prm.leave_subsection();
 
-        if (source == Source::structured_file)
+        if (source == Source::file)
           {
-            structured_data = std::make_unique<Utilities::AsciiDataInitial<dim>>();
-            structured_data->initialize_simulator(this->get_simulator());
-            structured_data->parse_parameters(prm, "Observation file");
+            prm.enter_subsection("Observation file");
+            const std::string format = prm.get("Format");
+            prm.leave_subsection();
+            AssertThrow(format == "structured data",
+                        ExcMessage("Unsupported terminal observation file format '" +
+                                   format + "'. Supported formats: structured data."));
+
+            file_reader = std::make_unique<StructuredDataVolumeFieldReader<dim>>();
+            file_reader->initialize_simulator(this->get_simulator());
+            file_reader->parse_parameters(prm);
           }
       }
 
       template <int dim>
       void VolumeFieldObservation<dim>::initialize(const AdvectionField &field)
       {
-        if (file_observation != nullptr || in_memory_observation != nullptr)
+        if (source != Source::file)
           return;
-        if (source != Source::structured_file)
-          return;
-
-        AssertThrow(field.is_discontinuous(this->introspection()) == false,
-                    ExcMessage("Structured terminal observations currently require "
-                               "a continuous scalar finite element."));
-        AssertThrow(structured_data != nullptr, ExcInternalError());
-        structured_data->initialize(1);
-
-        LinearAlgebra::BlockVector materialized(
-          this->introspection().index_sets.system_partitioning,
-          this->get_mpi_communicator());
-        materialized = 0.0;
-
-        const unsigned int component = field.component_index(this->introspection());
-        VectorFunctionFromScalarFunctionObject<dim> source_function(
-          [this](const Point<dim> &position) -> double
-        {
-          return structured_data->get_data_component(position, 0);
-        }, component, this->introspection().n_components);
-
-        ComponentMask component_mask(this->introspection().n_components, false);
-        component_mask.set(component, true);
-        VectorTools::interpolate(this->get_mapping(), this->get_dof_handler(),
-                                 source_function, materialized, component_mask);
-        materialized.compress(VectorOperation::insert);
-        this->get_current_constraints().distribute(materialized);
-        file_observation = std::make_unique<LinearAlgebra::BlockVector>();
-        file_observation->reinit(
-          this->introspection().index_sets.system_partitioning,
-          this->introspection().index_sets.system_relevant_partitioning,
-          this->get_mpi_communicator());
-        *file_observation = materialized;
-        for (unsigned int block = 0; block < file_observation->n_blocks(); ++block)
-          file_observation->block(block).update_ghost_values();
-        structured_data.reset();
+        AssertThrow(file_reader != nullptr, ExcInternalError());
+        file_reader->materialize(field);
       }
 
       template <int dim>
       double VolumeFieldObservation<dim>::value(const Point<dim> &position) const
       {
         AssertThrow(source == Source::function,
-                    ExcMessage("A materialized discrete observation must be evaluated "
+                    ExcMessage("A materialized file observation must be evaluated "
                                "through FEValues, not pointwise."));
         const Utilities::NaturalCoordinate<dim> point =
           this->get_geometry_model().cartesian_to_other_coordinates(position,
@@ -137,58 +114,18 @@ namespace aspect
       }
 
       template <int dim>
-      bool VolumeFieldObservation<dim>::is_discrete() const
+      bool VolumeFieldObservation<dim>::uses_materialized_file() const
       {
-        return in_memory_observation != nullptr || file_observation != nullptr;
+        return source == Source::file;
       }
 
       template <int dim>
       const LinearAlgebra::BlockVector &
-      VolumeFieldObservation<dim>::discrete_state() const
+      VolumeFieldObservation<dim>::file_state() const
       {
-        AssertThrow(is_discrete(),
-                    ExcMessage("No discrete terminal observation has been installed."));
-        const LinearAlgebra::BlockVector &state =
-          in_memory_observation != nullptr ? *in_memory_observation : *file_observation;
-        assert_current_layout(state);
-        return state;
-      }
-
-      template <int dim>
-      void VolumeFieldObservation<dim>::assert_current_layout(
-        const LinearAlgebra::BlockVector &state) const
-      {
-        const auto &partitioning = this->introspection().index_sets.system_partitioning;
-        AssertThrow(state.n_blocks() == partitioning.size(),
-                    ExcMessage("The terminal observation is incompatible with the current "
-                               "DoF layout. Mesh changes after observation capture are not "
-                               "supported; recapture or reload the observation."));
-        for (unsigned int block = 0; block < state.n_blocks(); ++block)
-          AssertThrow(state.block(block).locally_owned_elements() == partitioning[block],
-                      ExcMessage("The terminal observation is incompatible with the current "
-                                 "DoF layout. Mesh changes after observation capture are not "
-                                 "supported; recapture or reload the observation."));
-      }
-
-      template <int dim>
-      void VolumeFieldObservation<dim>::set_discrete_state(
-        const LinearAlgebra::BlockVector &state)
-      {
-        assert_current_layout(state);
-        in_memory_observation = std::make_unique<LinearAlgebra::BlockVector>();
-        in_memory_observation->reinit(
-          this->introspection().index_sets.system_partitioning,
-          this->introspection().index_sets.system_relevant_partitioning,
-          this->get_mpi_communicator());
-        *in_memory_observation = state;
-        for (unsigned int block = 0; block < in_memory_observation->n_blocks(); ++block)
-          in_memory_observation->block(block).update_ghost_values();
-      }
-
-      template <int dim>
-      void VolumeFieldObservation<dim>::clear_discrete_state()
-      {
-        in_memory_observation.reset();
+        AssertThrow(source == Source::file && file_reader != nullptr,
+                    ExcMessage("No terminal file observation has been configured."));
+        return file_reader->field_state();
       }
     }
   }
