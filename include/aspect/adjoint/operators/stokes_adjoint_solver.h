@@ -18,9 +18,44 @@
 namespace aspect
 {
   template <int dim> class Simulator;
+  namespace Assemblers
+  {
+    template <int dim> class Manager;
+  }
 
   namespace Adjoint
   {
+    /**
+     * Non-owning view of an assembled, scaled two-block Stokes linearization.
+     * It expires at the next assembly, mesh/constraint change or simulator
+     * destruction. Constrained dummy rows remain in matrix; free-space
+     * embeddings must exclude them. This is not a gauged inverse or a
+     * certificate of RHS compatibility. Shape integrals are valid only when
+     * pressure_rhs_compatibility is true.
+     */
+    struct AssembledStokesLinearization
+    {
+      const LinearAlgebra::BlockSparseMatrix &matrix;
+      const LinearAlgebra::BlockVector &right_hand_side;
+      const LinearAlgebra::BlockVector &pressure_shape_integrals;
+      const LinearAlgebra::BlockVector &linearization_point;
+      const AffineConstraints<double> &constraints;
+      const std::vector<IndexSet> &partitioning;
+      double pressure_scaling;
+      double volume;
+      bool pressure_rhs_compatibility;
+    };
+
+    struct DistributedStokesTransposeDiagnostics
+    {
+      unsigned int iterations = 0;
+      unsigned int true_residual_restarts = 0;
+      double gauge_multiplier = 0.0;
+      double estimated_residual = 0.0;
+      double true_residual = 0.0;
+      double requested_tolerance = 0.0;
+    };
+
     /**
      * Apply the transpose of the assembled Stokes operator using ASPECT's
      * existing Stokes solver. The operation temporarily installs homogeneous
@@ -33,6 +68,47 @@ namespace aspect
     {
       public:
         explicit StokesAdjointSolver(Simulator<dim> &simulator);
+
+        /** Read-only access for assembled AMG diagnostics and transpose actions. */
+        AssembledStokesLinearization assembled_linearization() const;
+
+        /** Actual initialized terms; expires at the next assembler reset. */
+        const Assemblers::Manager<dim> &assembled_stokes_terms() const;
+
+        /** E^T times the actual surface/volume pressure-normalization mean.
+         * Uses the same quadrature and measure as normalize_pressure(). */
+        LinearAlgebra::BlockVector pressure_mean_functional() const;
+
+        /**
+         * Explicit assembly-only diagnostic, restricted to the existing
+         * no-Advection/no-Stokes scheme and frozen Stokes-state coefficients.
+         * Installs the current physical state as linearization point and
+         * assembles the primal matrix/RHS, without a preconditioner or solve.
+         * The caller supplies a finite positive pressure scale: the normal
+         * scaling estimator intentionally returns NaN for this no-solve scheme.
+         * It leaves these newly assembled primal caches in the simulator.
+         * No production adjoint workflow invokes this diagnostic entry.
+         */
+        void assemble_for_diagnostics(const double pressure_scale);
+
+        /** Apply the actual primal RHS compatibility map to caller-owned data. */
+        void apply_primal_pressure_rhs_compatibility(LinearAlgebra::BlockVector &vector) const;
+
+        /** Internal M2b positive-seed inverse for the conservative envelope.
+         * Requires an already built primal AMG/pressure-mass preconditioner.
+         * Seed and condensed mean are in assembled algebraic coordinates;
+         * the mean has zero velocity part and F^T n_p=1. The returned owned
+         * system vector contains E times the free adjoint, with zero other
+         * fields. No primal matrix/RHS/state is overwritten. Caller output
+         * is committed only after a true augmented residual certificate.
+         * This does not open a production objective workflow.
+         */
+        DistributedStokesTransposeDiagnostics solve_conservative_transpose(
+          const LinearAlgebra::BlockVector &algebraic_seed,
+          const LinearAlgebra::BlockVector &pressure_mean,
+          LinearAlgebra::BlockVector &adjoint,
+          const double relative_tolerance = 1e-10,
+          const unsigned int maximum_iterations = 2000) const;
 
         void
         solve(const LinearAlgebra::BlockVector &right_hand_side,

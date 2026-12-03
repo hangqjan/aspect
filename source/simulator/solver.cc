@@ -25,6 +25,7 @@
 #include <aspect/simulator/solver/block_stokes_preconditioner.h>
 #include <aspect/simulator/solver/stokes_matrix_free.h>
 #include <aspect/simulator/solver/stokes_direct.h>
+#include <aspect/simulator/solver/stokes_block.h>
 #include <aspect/mesh_deformation/interface.h>
 
 #include <deal.II/base/signaling_nan.h>
@@ -38,134 +39,6 @@ namespace aspect
 {
   namespace internal
   {
-    /**
-     * Implement multiplication with Stokes part of system matrix. In essence, this
-     * object represents a 2x2 block matrix that corresponds to the top left
-     * sub-blocks of the entire system matrix (i.e., the Stokes part)
-     */
-    class StokesBlock
-    {
-      public:
-        /**
-         * @brief Constructor
-         *
-         * @param S The entire system matrix
-         */
-        StokesBlock (const LinearAlgebra::BlockSparseMatrix  &S)
-          : system_matrix(S) {}
-
-        /**
-         * Matrix vector product with Stokes block.
-         */
-        void vmult (LinearAlgebra::BlockVector       &dst,
-                    const LinearAlgebra::BlockVector &src) const;
-
-        void Tvmult (LinearAlgebra::BlockVector       &dst,
-                     const LinearAlgebra::BlockVector &src) const;
-
-        void vmult_add (LinearAlgebra::BlockVector       &dst,
-                        const LinearAlgebra::BlockVector &src) const;
-
-        void Tvmult_add (LinearAlgebra::BlockVector       &dst,
-                         const LinearAlgebra::BlockVector &src) const;
-
-        /**
-         * Compute the residual with the Stokes block. In a departure from
-         * the other functions, the #b variable may actually have more than
-         * two blocks so that we can put it a global system_rhs vector. The
-         * other vectors need to have 2 blocks only.
-         */
-        double residual (LinearAlgebra::BlockVector       &dst,
-                         const LinearAlgebra::BlockVector &x,
-                         const LinearAlgebra::BlockVector &b) const;
-
-
-      private:
-
-        /**
-         * Reference to the system matrix object.
-         */
-        const LinearAlgebra::BlockSparseMatrix &system_matrix;
-    };
-
-
-
-    void StokesBlock::vmult (LinearAlgebra::BlockVector       &dst,
-                             const LinearAlgebra::BlockVector &src) const
-    {
-      Assert (src.n_blocks() == 2, ExcInternalError());
-      Assert (dst.n_blocks() == 2, ExcInternalError());
-
-      system_matrix.block(0,0).vmult(dst.block(0), src.block(0));
-      system_matrix.block(0,1).vmult_add(dst.block(0), src.block(1));
-
-      system_matrix.block(1,0).vmult(dst.block(1), src.block(0));
-      system_matrix.block(1,1).vmult_add(dst.block(1), src.block(1));
-    }
-
-
-    void StokesBlock::Tvmult (LinearAlgebra::BlockVector       &dst,
-                              const LinearAlgebra::BlockVector &src) const
-    {
-      Assert (src.n_blocks() == 2, ExcInternalError());
-      Assert (dst.n_blocks() == 2, ExcInternalError());
-
-      system_matrix.block(0,0).Tvmult(dst.block(0), src.block(0));
-      system_matrix.block(1,0).Tvmult_add(dst.block(0), src.block(1));
-
-      system_matrix.block(0,1).Tvmult(dst.block(1), src.block(0));
-      system_matrix.block(1,1).Tvmult_add(dst.block(1), src.block(1));
-    }
-
-
-    void StokesBlock::vmult_add (LinearAlgebra::BlockVector       &dst,
-                                 const LinearAlgebra::BlockVector &src) const
-    {
-      Assert (src.n_blocks() == 2, ExcInternalError());
-      Assert (dst.n_blocks() == 2, ExcInternalError());
-
-      system_matrix.block(0,0).vmult_add(dst.block(0), src.block(0));
-      system_matrix.block(0,1).vmult_add(dst.block(0), src.block(1));
-
-      system_matrix.block(1,0).vmult_add(dst.block(1), src.block(0));
-      system_matrix.block(1,1).vmult_add(dst.block(1), src.block(1));
-    }
-
-
-    void StokesBlock::Tvmult_add (LinearAlgebra::BlockVector       &dst,
-                                  const LinearAlgebra::BlockVector &src) const
-    {
-      Assert (src.n_blocks() == 2, ExcInternalError());
-      Assert (dst.n_blocks() == 2, ExcInternalError());
-
-      system_matrix.block(0,0).Tvmult_add(dst.block(0), src.block(0));
-      system_matrix.block(1,0).Tvmult_add(dst.block(0), src.block(1));
-
-      system_matrix.block(0,1).Tvmult_add(dst.block(1), src.block(0));
-      system_matrix.block(1,1).Tvmult_add(dst.block(1), src.block(1));
-    }
-
-
-
-    double StokesBlock::residual (LinearAlgebra::BlockVector       &dst,
-                                  const LinearAlgebra::BlockVector &x,
-                                  const LinearAlgebra::BlockVector &b) const
-    {
-      Assert (x.n_blocks() == 2, ExcInternalError());
-      Assert (dst.n_blocks() == 2, ExcInternalError());
-
-      // compute b-Ax where A is only the top left 2x2 block
-      this->vmult (dst, x);
-      dst.block(0).sadd (-1, 1, b.block(0));
-      dst.block(1).sadd (-1, 1, b.block(1));
-
-      // clear blocks we didn't want to fill
-      for (unsigned int block=2; block<dst.n_blocks(); ++block)
-        dst.block(block) = 0;
-
-      return dst.l2_norm();
-    }
-
     /**
      * Base class for Schur Complement operators.
      */

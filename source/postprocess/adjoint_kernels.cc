@@ -22,6 +22,9 @@
 #include <aspect/adjoint/core/kernel_calculator.h>
 #include <aspect/postprocess/adjoint_kernels.h>
 
+#include <aspect/adjoint/operators/conservative_cbf_controls.h>
+#include <deal.II/dofs/dof_tools.h>
+
 #include <fstream>
 #include <iomanip>
 #include <map>
@@ -102,6 +105,41 @@ namespace aspect
               }
 
           out << "\n";
+        }
+
+      if (objective_values.count("conservative CBF misfit") != 0)
+        {
+          const auto &gradient = adjoint_manager.get_conservative_cbf_gradients();
+          const auto &space = adjoint_manager.get_conservative_cbf_density_space();
+          const auto points = DoFTools::map_dofs_to_support_points(this->get_mapping(), space.dof_handler());
+          const std::string suffix = Utilities::int_to_string(mpi_rank, 5) + ".csv";
+          std::ofstream density(this->get_output_directory() + "adjoint_cbf_q1_density_rank_" + suffix);
+          AssertThrow(density, ExcMessage("Cannot write the Q1 CBF density-control gradient."));
+          density << std::setprecision(17) << "global_control_dof";
+          for (unsigned int d = 0; d < dim; ++d)
+            density << ",x" << d;
+          density << ",coordinate_dual,l2_riesz\n";
+          for (const auto i : space.owned())
+            {
+              density << i;
+              for (unsigned int d = 0; d < dim; ++d)
+                density << "," << points.at(i)[d];
+              density << "," << gradient.q1_density_dual[i] << "," << gradient.q1_density_riesz[i] << "\n";
+            }
+          std::ofstream viscosity(this->get_output_directory() + "adjoint_cbf_p0_viscosity_rank_" + suffix);
+          AssertThrow(viscosity, ExcMessage("Cannot write the P0 CBF viscosity-control gradient."));
+          viscosity << std::setprecision(17)
+                    << "cell_id,volume,additive_coordinate_dual,additive_l2_riesz,log_coordinate_dual,log_l2_riesz\n";
+          for (const auto &cell : this->get_triangulation().active_cell_iterators())
+            if (cell->is_locally_owned())
+              {
+                const auto e = cell->active_cell_index();
+                viscosity << cell->id().to_string() << "," << gradient.volumes[e]
+                          << "," << gradient.additive_viscosity_dual[e]
+                          << "," << gradient.additive_viscosity_dual[e]/gradient.volumes[e]
+                          << "," << gradient.log_viscosity_dual[e]
+                          << "," << gradient.log_viscosity_dual[e]/gradient.volumes[e] << "\n";
+              }
         }
 
       return std::make_pair(std::string("Writing adjoint kernels"),

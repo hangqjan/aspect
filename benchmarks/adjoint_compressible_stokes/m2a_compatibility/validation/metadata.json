@@ -1,0 +1,161 @@
+{
+  "date": "2026-12-03",
+  "head": "f8928cc5b078a45588024a671ec50310389eafaf",
+  "branch": "adjoint-compressibility",
+  "prior_m2a_sources_unchanged": true,
+  "source_sha256": {
+    "benchmarks/adjoint_compressible_stokes/m2a_compatibility/CMakeLists.txt": "06e61bc7a6027d09a9ba4c29b0be61cd4c9b0cde4d5e1232d62ebbe46117b9f6",
+    "benchmarks/adjoint_compressible_stokes/m2a_compatibility/run_probe.py": "cf4489358878b71a0168427427fbc893269c22a4cfd322db25b8f11d051067c6",
+    "benchmarks/adjoint_compressible_stokes/m2a_compatibility/plot_evidence.py": "7b8a7ca155fef206f739b0ed1af9d5cace52cadb250b35325635af41e833ac52",
+    "benchmarks/adjoint_compressible_stokes/m2a_compatibility/forward_probe.cc": "d281e5f0ec7c9f359bc7741c032d217ec2b042a9301b90a4e7ee3a7ede6dd5d7"
+  },
+  "metrics": {
+    "debug": {
+      "cases": 29,
+      "experimental_conservative_cases": 18,
+      "false_successes": 7,
+      "max_conservative_left_null_residual": 4.5470478043069303e-17,
+      "max_conservative_relative_floor": 9.063067545033213e-16,
+      "max_conservative_velocity_reference_error": 9.84067705782473e-11,
+      "max_physical_matrix_comparison": 1.3571725207797193e-17
+    },
+    "release": {
+      "cases": 29,
+      "experimental_conservative_cases": 18,
+      "false_successes": 7,
+      "max_conservative_left_null_residual": 4.5470478043069303e-17,
+      "max_conservative_relative_floor": 9.063067545033213e-16,
+      "max_conservative_velocity_reference_error": 9.840677129260832e-11,
+      "max_physical_matrix_comparison": 1.3571725207797193e-17
+    }
+  },
+  "cross_build_matrix_comparisons": [
+    {
+      "case": "release-normalized-2d-r1-b0.8-f0.1-s2.3-rho1-tol0.0001-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-2d-r1-b0.8-f0.1-s2.3-rho1-tol1e-08-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.8-f0.1-s2.3-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-2d-r1-b0.8-f0-s2.3-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-2d-r1-b0.8-f0.1-s2.3-rho1-tol1e-06-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-2d-r1-b0.8-f0.1-s2.3-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-2d-r2-b0.8-f0.1-s2.3-rho1-tol1e-08-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-2d-r2-b0.8-f0.1-s2.3-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-2d-r3-b0.8-f0.1-s2.3-rho1-tol1e-08-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r2-b0.8-f0.1-s2.3-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r3-b0.8-f0.1-s2.3-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-3d-r1-b0.8-f0.1-s2.3-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-3d-r1-b0.8-f0.1-s2.3-rho1-tol1e-08-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-2d-r1-b0.8-f0.1-s2.3-rho1-tol1e-08-mpi2",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.8-f0.1-s2.3-rho1-tol1e-10-mpi2",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.8-f0.1-s0.1-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.8-f0.1-s10-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.8-f0.1-s2.3-rho3-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0-f0.1-s2.3-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-normalized-2d-r1-b0-f0.1-s2.3-rho1-tol1e-10-mpi1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.8-f0.1-s2.3-rho1-tol1e-12-mpi1-fd-base",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.7000000000000001-f0.1-s2.3-rho1-tol1e-12-mpi1-fd-beta-0.1--1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.9-f0.1-s2.3-rho1-tol1e-12-mpi1-fd-beta-0.1-1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.78-f0.1-s2.3-rho1-tol1e-12-mpi1-fd-beta-0.02--1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.8200000000000001-f0.1-s2.3-rho1-tol1e-12-mpi1-fd-beta-0.02-1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.796-f0.1-s2.3-rho1-tol1e-12-mpi1-fd-beta-0.004--1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.804-f0.1-s2.3-rho1-tol1e-12-mpi1-fd-beta-0.004-1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.8-f0.099-s2.3-rho1-tol1e-12-mpi1-fd-load-0.001--1",
+      "matrix_relative_error": 0.0
+    },
+    {
+      "case": "release-conservative-2d-r1-b0.8-f0.101-s2.3-rho1-tol1e-12-mpi1-fd-load-0.001-1",
+      "matrix_relative_error": 0.0
+    }
+  ],
+  "build_jobs": 6,
+  "production_adjoint_enabled": false,
+  "experimental_conservative_model_only": true,
+  "figure_sha256": "12d3bc861df256cd9bf40010bc7b41c9ef66799c312dc2cf6f9341278b151fe8",
+  "figure_visually_inspected": true,
+  "limitations": [
+    "experimental conservative discrete forward model only",
+    "uniform Q2/Q1 box meshes with homogeneous no-slip",
+    "no production VJP adapter or distributed transpose inverse",
+    "model choice pending before production changes"
+  ]
+}

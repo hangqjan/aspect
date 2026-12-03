@@ -613,6 +613,7 @@ namespace aspect
     template <int dim>
     void Manager<dim>::reset ()
     {
+      ++generation;
       stokes_preconditioner.clear();
       stokes_system.clear();
       stokes_system_on_boundary_face.clear();

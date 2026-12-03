@@ -12,7 +12,13 @@
 #include <aspect/adjoint/operators/boundary_conditions.h>
 #include <aspect/adjoint/core/simulator_state.h>
 #include <aspect/adjoint/operators/stokes_adjoint_solver.h>
+#include <aspect/adjoint/operators/stokes_coefficient_vjp.h>
 #include <aspect/simulator.h>
+
+#include <deal.II/dofs/dof_tools.h>
+#include <deal.II/lac/sparsity_tools.h>
+
+#include <cmath>
 
 namespace aspect
 {
@@ -29,11 +35,109 @@ namespace aspect
 
 
     template <int dim>
+    AssembledStokesLinearization StokesAdjointSolver<dim>::assembled_linearization() const
+    {
+      AssertThrow(!simulator.stokes_matrix_free && !simulator.parameters.use_direct_stokes_solver
+                  && !simulator.parameters.include_melt_transport && !simulator.assemble_newton_stokes_system,
+                  ExcMessage("Stokes linearization diagnostics require the assembled two-block Picard path."));
+      AssertThrow(this->introspection().block_indices.velocities == 0
+                  && this->introspection().block_indices.pressure == 1
+                  && simulator.system_matrix.n_block_rows() >= 2 && simulator.system_rhs.n_blocks() >= 2,
+                  ExcMessage("Stokes linearization diagnostics require velocity/pressure blocks 0/1."));
+      AssertThrow(std::isfinite(simulator.pressure_scaling) && simulator.pressure_scaling > 0.0,
+                  ExcMessage("No valid assembled Stokes pressure scaling is available."));
+      return {simulator.system_matrix, simulator.system_rhs, simulator.pressure_shape_function_integrals,
+              simulator.current_linearization_point, simulator.current_constraints,
+              this->introspection().index_sets.stokes_partitioning,
+              simulator.pressure_scaling, simulator.global_volume,
+              simulator.do_pressure_rhs_compatibility_modification
+             };
+    }
+
+
+
+    template <int dim>
+    void StokesAdjointSolver<dim>::assemble_for_diagnostics(const double pressure_scale)
+    {
+      AssertThrow(std::isfinite(pressure_scale) && pressure_scale > 0.0,
+                  ExcMessage("Assembly-only Stokes diagnostics require a finite positive pressure scale."));
+      AssertThrow(simulator.parameters.nonlinear_solver == Parameters<dim>::NonlinearSolver::no_Advection_no_Stokes,
+                  ExcMessage("Assembly-only Stokes diagnostics require no Advection, no Stokes."));
+      AssertThrow(!simulator.stokes_matrix_free && !simulator.parameters.use_direct_stokes_solver
+                  && !simulator.parameters.include_melt_transport && !simulator.assemble_newton_stokes_system
+                  && simulator.mesh_deformation == nullptr
+                  && simulator.parameters.material_averaging == MaterialModel::MaterialAveraging::none
+                  && !simulator.parameters.use_locally_conservative_discretization,
+                  ExcMessage("Assembly-only Stokes diagnostics require a fixed mesh, unaveraged coefficients and assembled Picard blocks."));
+      const auto dependence = this->get_material_model().get_model_dependence();
+      const auto state_dependent = MaterialModel::NonlinearDependence::pressure | MaterialModel::NonlinearDependence::strain_rate;
+      AssertThrow(dependence.viscosity != MaterialModel::NonlinearDependence::uninitialized
+                  && dependence.density != MaterialModel::NonlinearDependence::uninitialized
+                  && (dependence.viscosity & state_dependent) == 0
+                  && (dependence.density & state_dependent) == 0,
+                  ExcMessage("Assembly-only Stokes diagnostics require coefficients independent of Stokes pressure and strain rate."));
+      StokesAssemblyOptions options;
+      options.equal_order_stabilization = simulator.parameters.use_equal_order_interpolation_for_stokes;
+      options.additional_stokes_rhs = simulator.parameters.enable_additional_stokes_rhs;
+      options.prescribed_dilation = simulator.parameters.enable_prescribed_dilation;
+      options.elasticity = simulator.parameters.enable_elasticity;
+      const StokesCoefficientPullback<dim> capability_check(*simulator.assemblers, options,
+                                                            standard_stokes_coefficient_derivatives<dim>());
+      simulator.current_linearization_point = simulator.solution;
+      // The no-solve scheme deliberately allocates no Stokes couplings.
+      // Build the standard continuous-pressure Picard diagnostic pattern
+      // explicitly, without temporarily changing the simulator's scheme.
+      const auto &intro = this->introspection();
+      Table<2,DoFTools::Coupling> coupling(intro.n_components,intro.n_components);
+      coupling.fill(DoFTools::none);
+      for (unsigned int c=0; c<dim; ++c)
+        {
+          for (unsigned int d=0; d<dim; ++d)
+            coupling[intro.component_indices.velocities[c]][intro.component_indices.velocities[d]] = DoFTools::always;
+          coupling[intro.component_indices.velocities[c]][intro.component_indices.pressure] = DoFTools::always;
+          coupling[intro.component_indices.pressure][intro.component_indices.velocities[c]] = DoFTools::always;
+        }
+      LinearAlgebra::BlockDynamicSparsityPattern pattern(intro.index_sets.system_relevant_partitioning);
+      DoFTools::make_sparsity_pattern(simulator.dof_handler,coupling,pattern,simulator.current_constraints,false,
+                                      dealii::Utilities::MPI::this_mpi_process(this->get_mpi_communicator()));
+      SparsityTools::distribute_sparsity_pattern(pattern,simulator.dof_handler.locally_owned_dofs(),
+                                                 this->get_mpi_communicator(),intro.index_sets.system_relevant_set);
+      simulator.system_matrix.reinit(intro.index_sets.system_partitioning,pattern,this->get_mpi_communicator());
+      simulator.rebuild_sparsity_and_matrices = false;
+      simulator.pressure_scaling = pressure_scale;
+      simulator.rebuild_stokes_matrix = true;
+      simulator.rebuild_stokes_preconditioner = true;
+      simulator.assemble_stokes_system();
+    }
+
+
+
+    template <int dim>
+    void StokesAdjointSolver<dim>::apply_primal_pressure_rhs_compatibility(LinearAlgebra::BlockVector &vector) const
+    {
+      const auto view = assembled_linearization();
+      AssertThrow(vector.size() == view.right_hand_side.size()
+                  && vector.n_blocks() == view.right_hand_side.n_blocks(),
+                  ExcMessage("Primal Stokes compatibility diagnostic requires a full-system vector."));
+      for (unsigned int block=0; block<vector.n_blocks(); ++block)
+        AssertThrow(vector.block(block).size() == view.right_hand_side.block(block).size()
+                    && vector.block(block).locally_owned_elements() == view.right_hand_side.block(block).locally_owned_elements(),
+                    ExcMessage("Primal Stokes compatibility diagnostic requires matching block partitions."));
+      if (view.pressure_rhs_compatibility)
+        simulator.make_pressure_rhs_compatible(vector);
+    }
+
+
+
+    template <int dim>
     void
     StokesAdjointSolver<dim>::solve(
       const LinearAlgebra::BlockVector &right_hand_side,
       LinearAlgebra::BlockVector &adjoint_solution)
     {
+      AssertThrow(!simulator.parameters.use_conservative_reference_density_discretization,
+                  ExcMessage("The legacy symmetric adjoint solve is not a conservative transpose inverse. "
+                             "Use the verified gauged diagnostic until distributed M2b is enabled."));
       // Under the supported incompressible formulation the linearized mixed
       // Stokes operator has the saddle-point form
       //

@@ -27,6 +27,8 @@
 
 #include <deal.II/fe/fe_values.h>
 
+#include <cstdint>
+
 namespace aspect
 {
   template <int dim>
@@ -697,6 +699,12 @@ namespace aspect
     {
       public:
 
+        /** Identity of the current list generation, advanced on every reset. */
+        std::uint64_t get_generation() const
+        {
+          return generation;
+        }
+
         /**
          * Reset the state of the manager and remove all Assemblers.
          */
@@ -820,6 +828,9 @@ namespace aspect
         Properties stokes_system_assembler_on_boundary_face_properties;
         std::vector<Properties> advection_system_assembler_properties;
         std::vector<Properties> advection_system_assembler_on_face_properties;
+
+      private:
+        std::uint64_t generation = 0;
     };
   }
 }

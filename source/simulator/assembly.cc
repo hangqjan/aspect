@@ -32,6 +32,7 @@
 #include <aspect/simulator/assemblers/entropy_advection.h>
 
 #include <aspect/simulator/solver/stokes_matrix_free.h>
+#include <aspect/adjoint/core/manager.h>
 
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/base/work_stream.h>
@@ -70,6 +71,38 @@ namespace aspect
   Simulator<dim>::
   set_stokes_assemblers()
   {
+    if (parameters.use_conservative_reference_density_discretization)
+      {
+        AssertThrow(parameters.formulation_mass_conservation == Parameters<dim>::Formulation::MassConservation::implicit_reference_density_profile
+                    && parameters.stokes_solver_type == Parameters<dim>::StokesSolverType::block_amg
+                    && !parameters.include_melt_transport && !parameters.use_bfbt
+                    && !parameters.use_equal_order_interpolation_for_stokes
+                    && !parameters.use_locally_conservative_discretization
+                    && !parameters.enable_additional_stokes_rhs && !parameters.enable_elasticity
+                    && !parameters.enable_prescribed_dilation
+                    && parameters.material_averaging == MaterialModel::MaterialAveraging::none
+                    && mesh_deformation == nullptr
+                    && parameters.end_time == parameters.start_time
+                    && (parameters.nonlinear_solver == Parameters<dim>::NonlinearSolver::no_Advection_single_Stokes
+                        || parameters.nonlinear_solver == Parameters<dim>::NonlinearSolver::no_Advection_no_Stokes
+                        || parameters.nonlinear_solver == Parameters<dim>::NonlinearSolver::no_Advection_adjoint_Stokes),
+                    ExcMessage("Conservative reference-density weak form currently requires an instantaneous fixed-mesh "
+                               "assembled AMG Picard calculation, continuous mixed pressure and unaveraged coefficients; "
+                               "additional RHS, dilation, elasticity, melt and BFBT are unsupported."));
+        const auto dependence = material_model->get_model_dependence();
+        const auto forbidden = MaterialModel::NonlinearDependence::pressure | MaterialModel::NonlinearDependence::strain_rate;
+        AssertThrow(dependence.viscosity != MaterialModel::NonlinearDependence::uninitialized
+                    && dependence.density != MaterialModel::NonlinearDependence::uninitialized
+                    && (dependence.viscosity & forbidden) == 0 && (dependence.density & forbidden) == 0,
+                    ExcMessage("Conservative reference-density weak form requires frozen pressure/strain-independent viscosity and density."));
+        AssertThrow(boundary_velocity_manager.get_prescribed_boundary_velocity_indicators().empty()
+                    && boundary_traction_manager.get_prescribed_boundary_traction_indicators().empty(),
+                    ExcMessage("Conservative reference-density weak form requires homogeneous impermeable boundaries."));
+        for (const auto boundary : geometry_model->get_used_boundary_indicators())
+          AssertThrow(boundary_velocity_manager.get_zero_boundary_velocity_indicators().count(boundary)
+                      || boundary_velocity_manager.get_tangential_boundary_velocity_indicators().count(boundary),
+                      ExcMessage("Conservative reference-density weak form requires a closed impermeable boundary on every boundary indicator."));
+      }
     assemblers->stokes_preconditioner.push_back(std::make_unique<aspect::Assemblers::StokesPreconditioner<dim>>());
     assemblers->stokes_system.push_back(std::make_unique<aspect::Assemblers::StokesIncompressibleTerms<dim>>());
 
@@ -87,8 +120,11 @@ namespace aspect
     if (parameters.formulation_mass_conservation ==
         Parameters<dim>::Formulation::MassConservation::implicit_reference_density_profile)
       {
-        assemblers->stokes_system.push_back(
-          std::make_unique<aspect::Assemblers::StokesImplicitReferenceDensityCompressibilityTerm<dim>>());
+        if (parameters.use_conservative_reference_density_discretization)
+          assemblers->stokes_system.push_back(std::make_unique<aspect::Assemblers::StokesConservativeReferenceDensityTerm<dim>>());
+        else
+          assemblers->stokes_system.push_back(
+            std::make_unique<aspect::Assemblers::StokesImplicitReferenceDensityCompressibilityTerm<dim>>());
       }
     else if (parameters.formulation_mass_conservation ==
              Parameters<dim>::Formulation::MassConservation::reference_density_profile)
@@ -248,6 +284,11 @@ namespace aspect
   Simulator<dim>::
   set_assemblers ()
   {
+    // Melt/Newton choose different assembler setup functions and must not
+    // bypass the conservative spatial-discretization envelope checks below.
+    AssertThrow(!parameters.use_conservative_reference_density_discretization
+                || (!parameters.include_melt_transport && !assemble_newton_stokes_system),
+                ExcMessage("Conservative reference-density weak form does not support melt or Newton assembly."));
     // first let the manager delete all existing assemblers:
     assemblers->reset();
 
@@ -302,6 +343,11 @@ namespace aspect
         initialize_simulator(*this,assemblers->advection_system_on_boundary_face[i]);
         initialize_simulator(*this,assemblers->advection_system_on_interior_face[i]);
       }
+
+    // Capture what plugins actually selected, after signals and initialization.
+    // This is a read-only inventory: it neither validates derivative support
+    // nor changes the selected forward equations or solver behavior.
+    adjoint_manager->record_stokes_assembler_inventory(*assemblers);
   }
 
 

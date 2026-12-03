@@ -693,6 +693,10 @@ namespace aspect
      */
     typename Formulation::MassConservation::Kind formulation_mass_conservation;
 
+    /** Spatial conservative weak reference-density discretization, opt-in.
+     * This does not select explicit time or Picard treatment. */
+    bool use_conservative_reference_density_discretization = false;
+
     /**
      * Determines how to formulate the density in the temperature equation
      * in ASPECT. Possible approximations are 'reference density profile' or

@@ -20,6 +20,7 @@
 
 #include <aspect/adjoint/core/kernel_calculator.h>
 #include <aspect/simulator.h>
+#include <aspect/adjoint/operators/conservative_stokes_controls.h>
 
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/fe/fe_values.h>
@@ -112,6 +113,27 @@ namespace aspect
                   ExcMessage("The number of objective results must match the number of adjoint states."));
 
       KernelRepository<dim> kernels;
+
+      if (this->get_parameters().use_conservative_reference_density_discretization)
+        {
+          ConservativeStokesControls<dim> controls(this->get_simulator());
+          for (unsigned int k=0; k<objective_results.size(); ++k)
+            {
+              auto dual=controls.evaluate(adjoint_states[k]->solution);
+              if (k==0)kernels.set_cell_volumes(dual.volumes);
+              for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+                if (cell->is_locally_owned())
+                  {
+                    const auto e=cell->active_cell_index();
+                    AssertThrow(dual.volumes[e]>0,ExcMessage("Conservative P0 control has zero volume."));
+                    dual.additive_viscosity[e]/=dual.volumes[e];
+                    dual.buoyancy_density[e]/=dual.volumes[e];
+                  }
+              kernels.add_contribution({objective_results[k]->objective_name,"conservative Stokes independent P0 controls",PhysicalProperty::viscosity},dual.additive_viscosity);
+              kernels.add_contribution({objective_results[k]->objective_name,"conservative Stokes independent P0 controls",PhysicalProperty::density},dual.buoyancy_density);
+            }
+          return kernels;
+        }
 
       const unsigned int n_active_cells = this->get_triangulation().n_active_cells();
       const unsigned int quadrature_degree =

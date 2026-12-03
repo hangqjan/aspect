@@ -59,6 +59,28 @@ namespace aspect
   namespace Adjoint
   {
     template <int dim>
+    void Manager<dim>::record_stokes_assembler_inventory(const Assemblers::Manager<dim> &assemblers)
+    {
+      StokesAssemblyOptions options;
+      options.equal_order_stabilization = this->get_parameters().use_equal_order_interpolation_for_stokes;
+      options.additional_stokes_rhs = this->get_parameters().enable_additional_stokes_rhs;
+      options.prescribed_dilation = this->get_parameters().enable_prescribed_dilation;
+      options.elasticity = this->get_parameters().enable_elasticity;
+      stokes_assembler_inventory = inspect_stokes_terms(assemblers, options,
+                                                       standard_stokes_term_registry<dim>());
+    }
+
+
+
+    template <int dim>
+    const StokesTermInventory &Manager<dim>::get_stokes_assembler_inventory() const
+    {
+      return stokes_assembler_inventory;
+    }
+
+
+
+    template <int dim>
     Manager<dim>::Manager()
       :
       simulator(nullptr),

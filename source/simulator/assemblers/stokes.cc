@@ -467,7 +467,7 @@ namespace aspect
                                                 // assemble the term -div(u) as -(div u, q).
                                                 // Note the negative sign to make this
                                                 // operator adjoint to the grad p term:
-                                                - (pressure_scaling *
+                                                - (this->get_parameters().use_conservative_reference_density_discretization ? 0.0 : pressure_scaling *
                                                    scratch.phi_p[i] * scratch.div_phi_u[j])
                                                 // assemble -\bar\alpha\alpha pq / eta^{ve}
                                                 // if plastic dilation is enabled
@@ -695,6 +695,37 @@ namespace aspect
               data.local_matrix(i,j) += -(pressure_scaling *
                                           one_over_rho * drho_dz * scratch.phi_u[j] * scratch.phi_p[i])
                                         * JxW;
+        }
+    }
+
+
+
+    template <int dim>
+    void
+    StokesConservativeReferenceDensityTerm<dim>::
+    execute(internal::Assembly::Scratch::ScratchBase<dim> &scratch_base,
+            internal::Assembly::CopyData::CopyDataBase<dim> &data_base) const
+    {
+      auto &scratch = dynamic_cast<internal::Assembly::Scratch::StokesSystem<dim>&>(scratch_base);
+      auto &data = dynamic_cast<internal::Assembly::CopyData::StokesSystem<dim>&>(data_base);
+      if (!scratch.rebuild_stokes_matrix)
+        return;
+      const auto &intro = this->introspection();
+      const auto &fe = this->get_fe();
+      const auto &values = scratch.finite_element_values;
+      std::vector<unsigned int> local;
+      for (unsigned int i=0; i<fe.dofs_per_cell; ++i)
+        if (intro.is_stokes_component(fe.system_to_component_index(i).first))
+          local.push_back(i);
+      for (unsigned int q=0; q<values.n_quadrature_points; ++q)
+        {
+          AssertThrow(std::isfinite(scratch.reference_densities[q]) && scratch.reference_densities[q]>0.0,
+                      ExcMessage("Conservative reference density must be finite and positive."));
+          for (unsigned int i=0; i<local.size(); ++i)
+            for (unsigned int j=0; j<local.size(); ++j)
+              data.local_matrix(i,j) += this->get_pressure_scaling()*scratch.reference_densities[q]
+                                        *(values[intro.extractors.pressure].gradient(local[i],q)
+                                          *values[intro.extractors.velocities].value(local[j],q))*values.JxW(q);
         }
     }
 
@@ -1011,6 +1042,7 @@ namespace aspect
   template class StokesPreconditioner<dim>; \
   template class StokesCompressiblePreconditioner<dim>; \
   template class StokesIncompressibleTerms<dim>; \
+  template class StokesConservativeReferenceDensityTerm<dim>; \
   template class StokesCompressibleStrainRateViscosityTerm<dim>; \
   template class StokesReferenceDensityCompressibilityTerm<dim>; \
   template class StokesImplicitReferenceDensityCompressibilityTerm<dim>; \

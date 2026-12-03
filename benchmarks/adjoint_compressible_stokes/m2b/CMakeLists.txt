@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1.0 REQUIRED HINTS ${Aspect_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(conservative_m2b)
+add_library(conservative_m2b SHARED distributed_check.cc)
+ASPECT_SETUP_PLUGIN(conservative_m2b)

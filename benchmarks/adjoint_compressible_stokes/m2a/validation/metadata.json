@@ -1,0 +1,294 @@
+{
+  "date": "2026-12-02",
+  "branch": "adjoint-compressibility",
+  "head": "f8928cc5b078a45588024a671ec50310389eafaf",
+  "source_sha256": {
+    "include/aspect/adjoint/operators/stokes_adjoint_solver.h": "2b473948f83f22950d8a328f10587718a5e7f27952a880ad565975922ce14243",
+    "source/adjoint/operators/stokes_adjoint_solver.cc": "439a8b2dffbbc8c89adfdf6ee925a7d2cb4f90141ee5ebf46a436f28e72da7c5",
+    "include/aspect/simulator/solver/stokes_block.h": "85ee95058007d2221a16343a16f310be9d4841174d247a33e15ff806e72de172",
+    "source/simulator/solver/stokes_block.cc": "b05d8a62912f0da7db063ec8be6ed2b2b654ee46348f2ac2ed08b6c4b2be6ce7",
+    "source/simulator/solver.cc": "566ab7a645fcd1e1bf9f2c38a92d4e80187aa1bb4524d372f44680311595331e",
+    "benchmarks/adjoint_compressible_stokes/m2a/matrix_export.cc": "631708ef2060291650b5b77e3f3a9d2ba3e98660c69e77f237620927cdb36a47",
+    "benchmarks/adjoint_compressible_stokes/m2a/CMakeLists.txt": "ec570cb7dbb09c4276846ab63b3353741bd4e54b504ad4e76bd995dc45efbda0",
+    "benchmarks/adjoint_compressible_stokes/m2a/box.prm": "e40e003b81d8e1e0ca1e189f97c0a420a99bd9a119d654dcd80e2b730fb5d613",
+    "benchmarks/adjoint_compressible_stokes/m2a/run_oracle.py": "5c206fda9cfe117cae2a4d735f93760ad7bee24036da49220b66880760f76fd0"
+  },
+  "cross_build_comparisons": [
+    {
+      "debug": "debug-2d-r1-incompressible-b0-f0.1-s2.3-surface-mpi1",
+      "release": "release-2d-r1-incompressible-b0-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r1-implicit-b0-f0.1-s2.3-surface-mpi1",
+      "release": "release-2d-r1-implicit-b0-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r1-implicit-b0.8-f0-s2.3-surface-mpi1",
+      "release": "release-2d-r1-implicit-b0.8-f0-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r1-implicit-b0.8-f0.1-s0.1-surface-mpi1",
+      "release": "release-2d-r1-implicit-b0.8-f0.1-s0.1-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r1-implicit-b0.8-f0.1-s2.3-surface-mpi1",
+      "release": "release-2d-r1-implicit-b0.8-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r1-implicit-b0.8-f0.1-s10-volume-mpi1",
+      "release": "release-2d-r1-implicit-b0.8-f0.1-s10-volume-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r1-implicit-b0.8-f0.1-s2.3-surface-mpi2",
+      "release": "release-2d-r1-implicit-b0.8-f0.1-s2.3-surface-mpi2",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r2-incompressible-b0-f0.1-s2.3-surface-mpi1",
+      "release": "release-2d-r2-incompressible-b0-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r2-implicit-b0-f0.1-s2.3-surface-mpi1",
+      "release": "release-2d-r2-implicit-b0-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r2-implicit-b0.8-f0-s2.3-surface-mpi1",
+      "release": "release-2d-r2-implicit-b0.8-f0-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r2-implicit-b0.8-f0.1-s0.1-surface-mpi1",
+      "release": "release-2d-r2-implicit-b0.8-f0.1-s0.1-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r2-implicit-b0.8-f0.1-s2.3-surface-mpi1",
+      "release": "release-2d-r2-implicit-b0.8-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r2-implicit-b0.8-f0.1-s10-volume-mpi1",
+      "release": "release-2d-r2-implicit-b0.8-f0.1-s10-volume-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r2-implicit-b0.8-f0.1-s2.3-surface-mpi2",
+      "release": "release-2d-r2-implicit-b0.8-f0.1-s2.3-surface-mpi2",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-3d-r1-incompressible-b0-f0.1-s2.3-surface-mpi1",
+      "release": "release-3d-r1-incompressible-b0-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-3d-r1-implicit-b0-f0.1-s2.3-surface-mpi1",
+      "release": "release-3d-r1-implicit-b0-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-3d-r1-implicit-b0.8-f0-s2.3-surface-mpi1",
+      "release": "release-3d-r1-implicit-b0.8-f0-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-3d-r1-implicit-b0.8-f0.1-s0.1-surface-mpi1",
+      "release": "release-3d-r1-implicit-b0.8-f0.1-s0.1-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-3d-r1-implicit-b0.8-f0.1-s2.3-surface-mpi1",
+      "release": "release-3d-r1-implicit-b0.8-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-3d-r1-implicit-b0.8-f0.1-s10-volume-mpi1",
+      "release": "release-3d-r1-implicit-b0.8-f0.1-s10-volume-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-3d-r1-implicit-b0.8-f0.1-s2.3-surface-mpi2",
+      "release": "release-3d-r1-implicit-b0.8-f0.1-s2.3-surface-mpi2",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r1-implicit-b0.8-f0.1-s2.3-surface-hanging-mpi1",
+      "release": "release-2d-r1-implicit-b0.8-f0.1-s2.3-surface-hanging-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r1-implicit-b0.8-f0.1-s2.3-surface-hanging-mpi2",
+      "release": "release-2d-r1-implicit-b0.8-f0.1-s2.3-surface-hanging-mpi2",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r3-implicit-b0.8-f0.1-s2.3-surface-mpi1",
+      "release": "release-2d-r3-implicit-b0.8-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r1-implicit-b0.2-f0.1-s2.3-surface-mpi1",
+      "release": "release-2d-r1-implicit-b0.2-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    },
+    {
+      "debug": "debug-2d-r2-implicit-b0.2-f0.1-s2.3-surface-mpi1",
+      "release": "release-2d-r2-implicit-b0.2-f0.1-s2.3-surface-mpi1",
+      "physical_matrix_error": 0.0
+    }
+  ],
+  "toolchain": {
+    "cpu_count": 8,
+    "memory_gib": 16,
+    "build_jobs": 6,
+    "compiler": "Apple clang 21.0.0",
+    "deal_ii": "9.6.0",
+    "mpi": "Open MPI 5.0.7"
+  },
+  "regression": {
+    "debug": {
+      "tests": 24,
+      "assertions": 1287
+    },
+    "release": {
+      "tests": 24,
+      "assertions": 1287
+    }
+  },
+  "production_compatibility_gate_passed": false,
+  "metrics": {
+    "debug": {
+      "cases": 26,
+      "checks": 1193,
+      "max_error": 1.3530392499991586e-10,
+      "max_action_error": 2.227545074616386e-15,
+      "max_condensation_error": 1.703106409865649e-17,
+      "max_rhs_map_error": 9.652799389405937e-17,
+      "max_normalization_error": 1.4943238390683525e-16,
+      "max_scaling_mpi_error": 1.5038578530148167e-17
+    },
+    "release": {
+      "cases": 26,
+      "checks": 1193,
+      "max_error": 1.3530392499991586e-10,
+      "max_action_error": 2.227545074616386e-15,
+      "max_condensation_error": 1.703106409865649e-17,
+      "max_rhs_map_error": 9.652799389405937e-17,
+      "max_normalization_error": 1.4943238390683525e-16,
+      "max_scaling_mpi_error": 1.5038578530148167e-17
+    }
+  },
+  "guard_rejections": [
+    {
+      "case": "zero",
+      "returncode": 1,
+      "diagnostic": "finite positive pressure scale",
+      "result": "passed"
+    },
+    {
+      "case": "negative",
+      "returncode": 1,
+      "diagnostic": "finite positive pressure scale",
+      "result": "passed"
+    },
+    {
+      "case": "nonfinite",
+      "returncode": 1,
+      "diagnostic": "finite positive pressure scale",
+      "result": "passed"
+    },
+    {
+      "case": "averaging",
+      "returncode": 1,
+      "diagnostic": "fixed mesh, unaveraged coefficients",
+      "result": "passed"
+    }
+  ],
+  "forward_regression": {
+    "debug": [
+      {
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 1,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 4.03784e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 1,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 3.98417e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 1,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.83558e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 1,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.40048e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      }
+    ],
+    "release": [
+      {
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 2,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 4.02083e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 2,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 3.98417e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 2,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.82475e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 2,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.41353e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      }
+    ]
+  },
+  "tiny_export_sha256": "7ad5b2354e6c7fdcccbef7df3ccabc2bd83d4a6c19b8aa17c053f193aac19163"
+}

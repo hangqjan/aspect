@@ -129,6 +129,18 @@ namespace aspect
                 internal::Assembly::CopyData::CopyDataBase<dim> &data_base) const override;
     };
 
+    /** Complete conservative weak continuity block s_p int rho0 grad(q).u.
+     * The base assembler omits its normalized divergence block in this mode.
+     * Boundary mass flux is zero in the currently supported envelope. */
+    template <int dim>
+    class StokesConservativeReferenceDensityTerm : public Assemblers::Interface<dim>,
+      public SimulatorAccess<dim>
+    {
+      public:
+        void execute(internal::Assembly::Scratch::ScratchBase<dim> &scratch,
+                     internal::Assembly::CopyData::CopyDataBase<dim> &data) const override;
+    };
+
     /**
      * This class assembles the right-hand-side term of the Stokes equation
      * that is caused by the compressibility in the mass conservation equation.

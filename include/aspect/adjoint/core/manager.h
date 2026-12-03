@@ -29,6 +29,7 @@
 #include <aspect/adjoint/time_dependent/time_dependent_workflow.h>
 #include <aspect/adjoint/time_dependent/trajectory_manager.h>
 #include <aspect/adjoint/diagnostics/diagnostics.h>
+#include <aspect/adjoint/operators/stokes_residual_derivative.h>
 #include <aspect/global.h>
 #include <aspect/simulator_access.h>
 
@@ -47,6 +48,8 @@ namespace aspect
 
   namespace Adjoint
   {
+    struct ConservativeCBFControlGradients;
+    template<int dim> class Q1DensityControl;
     /**
      * Simulator-facing facade for adjoint workflows.
      *
@@ -66,6 +69,12 @@ namespace aspect
          * Constructor.
          */
         Manager();
+
+        /** Read-only snapshot, captured after forward assembler signals/init. */
+        void record_stokes_assembler_inventory(const Assemblers::Manager<dim> &assemblers);
+
+        /** Recognition is diagnostic only and does not enable new physics. */
+        const StokesTermInventory &get_stokes_assembler_inventory() const;
 
         /**
          * Declare the parameters used by the adjoint manager and its
@@ -174,6 +183,11 @@ namespace aspect
          */
         const KernelRepository<dim> &
         get_kernels() const;
+
+        /** Typed CG1-density/P0-viscosity result; never reinterpret it as P0 rho. */
+        const ConservativeCBFControlGradients &get_conservative_cbf_gradients() const;
+        const Q1DensityControl<dim> &get_conservative_cbf_density_space() const;
+
 
         /**
          * Return the most recently evaluated objective values.
@@ -442,6 +456,7 @@ namespace aspect
          */
         Simulator<dim> *simulator;
         Objective::Manager<dim> objective_manager;
+        StokesTermInventory stokes_assembler_inventory;
         Diagnostics::Manager<dim> diagnostics_manager;
         InitialTemperatureOptimization<dim> initial_temperature_optimization;
         TimeDependentWorkflow<dim> time_dependent_workflow;

@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-02",
+  "branch": "adjoint-compressibility",
+  "source_commit": "f8928cc5b078a45588024a671ec50310389eafaf",
+  "source_has_uncommitted_m1a_changes": true,
+  "compiler": "Apple clang 21.0.0",
+  "mpi": "Open MPI 5.0.7",
+  "deal_ii": "9.6.0",
+  "baseline_binary": "build-release/aspect (pre-existing, reports sha=6969d30bb)",
+  "release_binary": "build-adjoint-release/aspect",
+  "debug_binary": "build-no-unity/aspect",
+  "topography_objective": 14290040850462.29,
+  "topography_kernel_rows": 780,
+  "topography_kernel_sha256": "c0f8848f8632c32abf3189b3a494f647d94efe747647bf869b2c7871e8f09d33",
+  "topography_matches_preexisting_baseline_bytes": true,
+  "mpi_link_setting": "-L/opt/homebrew/Cellar/open-mpi/5.0.7/lib -lmpi",
+  "scope": "M1a identification and strain helper only; no compressible adjoint solve enabled.",
+  "box_2d_statistics_values_match_preexisting_baseline": true,
+  "box_3d_statistics_values_match_preexisting_baseline": true,
+  "release_build": "passed",
+  "debug_build": "passed",
+  "new_unit_tests": {
+    "cases": 4,
+    "assertions_per_rank": 223,
+    "builds": [
+      "Debug",
+      "Release"
+    ],
+    "mpi_ranks": [
+      1,
+      2
+    ],
+    "result": "passed"
+  },
+  "related_regression": {
+    "filter": "*adjoint*,*initial-temperature*,*geoid*",
+    "cases_including_new": 17,
+    "assertions": 585,
+    "builds": [
+      "Debug",
+      "Release"
+    ],
+    "result": "passed"
+  },
+  "signal_integration": {
+    "builds": [
+      "Debug",
+      "Release"
+    ],
+    "dimensions": [
+      2,
+      3
+    ],
+    "ranks": [
+      1,
+      2
+    ],
+    "statistics_columns": 15,
+    "probe_off_on_runs": 16,
+    "result": "passed"
+  },
+  "debug_release_topography": {
+    "objective_relative_difference": {
+      "dynamic topography": 2.1868376953582315e-15
+    },
+    "kernel_scaled_max_difference": {
+      "dynamic topography / dynamic topography surface objective / density": 2.759955963935551e-13,
+      "dynamic topography / dynamic topography surface objective / viscosity": 3.8337993003217965e-14,
+      "dynamic topography / incompressible Stokes volume / density": 3.9970558307536647e-13,
+      "dynamic topography / incompressible Stokes volume / viscosity": 3.8385281310882414e-14
+    }
+  },
+  "implementation_spec_sha256": "ccf7603b29fb4a0f4ee5f0db12908b2a177506a674c4ffc3ce301b4336d0a554",
+  "code_sha256": {
+    "include/aspect/adjoint/operators/stokes_strain_pair.h": "5a218bbd0b2930df2a0566f0907e39ad81cf5f5bdff2cdb193b75880a1a19247",
+    "include/aspect/adjoint/operators/stokes_residual_derivative.h": "b0a2a62eae6df0fb9aba5891d4fbc800d6b7ca99ac62741c6211168aa721f553",
+    "source/adjoint/operators/stokes_residual_derivative.cc": "12e5da7429f9e0c3a44603bbf0f07048b075bfa4505adfcce0807fdd8fd3cc64",
+    "include/aspect/adjoint/core/manager.h": "45589c74f11a905dad5322247091141b1dcf173968f259b92a40bd29ee98ff1b",
+    "source/adjoint/core/manager.cc": "3129f7f42d3a8b1c3a6ea68f4815a3f8ea8e2528b9f68c2b8e9cbe741056b6d1",
+    "include/aspect/simulator/assemblers/interface.h": "bd62a2cc86583aacc1ded8924f4aa839ea2319b5dc361bb3b3e40441cb62be27",
+    "source/simulator/assemblers/interface.cc": "6d7c0acf4bf87fa074e45442d8ac3e996e82dfe10f5b8929678f295d107c6403",
+    "source/simulator/assembly.cc": "45a7123ca512261b7f3cda6757e4bbcd5a32ec2d0dc329c49fd07f1290b60180",
+    "unit_tests/adjoint_stokes_inventory.cc": "6c22c63f9959accc8b42c8dee6c18fcc243c4431c096ed783c4452205ecd3c22"
+  }
+}

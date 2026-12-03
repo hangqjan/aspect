@@ -12,6 +12,14 @@
 #include <aspect/adjoint/core/instantaneous_stokes_workflow.h>
 #include <aspect/adjoint/operators/stokes_adjoint_solver.h>
 #include <aspect/postprocess/dynamic_topography.h>
+#include <aspect/adjoint/objective/velocity_misfit.h>
+#include <aspect/adjoint/objective/conservative_cbf_misfit.h>
+#include <aspect/adjoint/operators/conservative_stokes_controls.h>
+#include <aspect/adiabatic_conditions/function.h>
+#include <aspect/geometry_model/box.h>
+#include <aspect/simulator/solver/stokes_block.h>
+#include <boost/signals2/connection.hpp>
+#include <cmath>
 #include <aspect/simulator.h>
 
 #include <deal.II/base/table_handler.h>
@@ -46,7 +54,8 @@ namespace aspect
         objective_manager.get_active_plugin_names();
       const bool uses_dynamic_topography =
         std::find(objective_names.begin(), objective_names.end(),
-                  "dynamic topography") != objective_names.end();
+                  "dynamic topography") != objective_names.end()
+        || std::find(objective_names.begin(),objective_names.end(),"conservative CBF misfit")!=objective_names.end();
 
       if (uses_dynamic_topography)
         AssertThrow(
@@ -54,6 +63,38 @@ namespace aspect
           Postprocess::DynamicTopography<dim>>(),
           ExcMessage("The dynamic topography adjoint objective requires the "
                      "dynamic topography postprocessor."));
+
+      if (this->get_parameters().use_conservative_reference_density_discretization)
+        {
+          const bool velocity=objective_names.size()==1 && objective_names.front()=="velocity misfit"
+                              && typeid(*objective_manager.get_active_plugins().front())==typeid(VelocityMisfit<dim>);
+          const bool cbf=objective_names.size()==1 && objective_names.front()=="conservative CBF misfit"
+                         && typeid(*objective_manager.get_active_plugins().front())==typeid(ConservativeCBFMisfit<dim>);
+          AssertThrow(velocity || cbf,ExcMessage("Conservative adjoint admits only the native velocity misfit objective or conservative CBF misfit."));
+          AssertThrow(typeid(this->get_geometry_model())==typeid(GeometryModel::Box<dim>)
+                      && this->get_geometry_model().get_periodic_boundary_pairs().empty()
+                      && typeid(this->get_adiabatic_conditions())==typeid(AdiabaticConditions::Function<dim>)
+                      && this->get_fe().base_element(this->introspection().base_elements.velocities).degree==2
+                      && this->get_fe().base_element(this->introspection().base_elements.pressure).degree==1,
+                      ExcMessage("Conservative M3a is restricted to nonperiodic Q2/Q1 boxes with an independent function reference profile."));
+          unsigned int minimum=std::numeric_limits<unsigned int>::max(),maximum=0;
+          for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+            if (cell->is_locally_owned())
+              {
+                minimum=std::min(minimum,static_cast<unsigned int>(cell->level()));
+                maximum=std::max(maximum,static_cast<unsigned int>(cell->level()));
+              }
+          AssertThrow(Utilities::MPI::min(minimum,this->get_mpi_communicator())>=1
+                      && Utilities::MPI::min(minimum,this->get_mpi_communicator())==Utilities::MPI::max(maximum,this->get_mpi_communicator()),
+                      ExcMessage("Conservative M3a requires at least one uniform refinement; single-cell and hanging/adaptive meshes are not yet accepted."));
+          AssertThrow(this->get_parameters().pressure_normalization=="surface" || this->get_parameters().pressure_normalization=="volume",
+                      ExcMessage("Conservative M3a requires a validated surface or volume gauge."));
+          return;
+        }
+      AssertThrow(std::find(objective_names.begin(),objective_names.end(),"conservative CBF misfit")==objective_names.end(),
+                  ExcMessage("The conservative CBF objective requires conservative reference-density discretization."));
+      AssertThrow(std::find(objective_names.begin(),objective_names.end(),"velocity misfit")==objective_names.end(),
+                  ExcMessage("The positive-seed velocity objective currently requires the conservative M3a workflow."));
 
       AssertThrow(this->get_parameters().formulation_mass_conservation
                   == MassConservation::incompressible,
@@ -107,7 +148,40 @@ namespace aspect
       // Every derivative below is evaluated at this newly assembled forward
       // Stokes state. Required postprocessors run before objective evaluation
       // so their cached boundary fields refer to the same state.
+      const bool conservative=this->get_parameters().use_conservative_reference_density_discretization;
+      double primal_tolerance=0,primal_estimate=0;
+      bool primal_success=false;
+      boost::signals2::scoped_connection primal_observer;
+      if (conservative)
+        primal_observer=this->get_signals().post_stokes_solver.connect(
+                          [&](const SimulatorAccess<dim> &,const unsigned int,const unsigned int,const SolverControl &cheap,const SolverControl &expensive)
+        {
+          const auto &accepted=expensive.last_check()==SolverControl::success ? expensive : cheap;
+          primal_success=accepted.last_check()==SolverControl::success;
+          primal_tolerance=accepted.tolerance();
+          primal_estimate=accepted.last_value();
+        });
       simulator.assemble_and_solve_stokes();
+      primal_observer.disconnect();
+      if (conservative)
+        {
+          StokesAdjointSolver<dim> certificate_solver(simulator);
+          const auto view=certificate_solver.assembled_linearization();
+          LinearAlgebra::BlockVector full(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());
+          full=this->get_solution();
+          full.block(1)/=view.pressure_scaling;
+          view.constraints.set_zero(full);
+          LinearAlgebra::BlockVector state(view.partitioning,this->get_mpi_communicator()),residual(view.partitioning,this->get_mpi_communicator());
+          state.block(0)=full.block(0);
+          state.block(1)=full.block(1);
+          aspect::internal::StokesBlock K(view.matrix);
+          K.vmult(residual,state);
+          for (unsigned int b=0; b<2; ++b)residual.block(b)-=view.right_hand_side.block(b);
+          const double actual=residual.l2_norm();
+          this->get_pcout()<<"Conservative M3a primal certificate: estimated="<<primal_estimate<<" true="<<actual<<" tolerance="<<primal_tolerance<<std::endl;
+          AssertThrow(primal_success && std::isfinite(actual) && actual<=1.05*primal_tolerance,
+                      ExcMessage("Conservative M3a rejected the post-normalization forward state: true residual exceeds its actual requested tolerance."));
+        }
       prepare_required_forward_postprocessors();
       objective_results = objective_manager.evaluate_and_assemble_right_hand_sides();
       AssertThrow(!objective_results.empty(),
@@ -129,6 +203,7 @@ namespace aspect
                                       objective_names.end(),
                                       objective_result->objective_name);
           AssertThrow(name != objective_names.end(), ExcInternalError());
+          // Why not using indice?
           const auto objective = std::next(objectives.begin(),
                                            std::distance(objective_names.begin(), name));
           const auto *instantaneous =
@@ -139,7 +214,20 @@ namespace aspect
           auto adjoint_state = std::make_unique<AdjointState>();
           adjoint_state->objective_name = objective_result->objective_name;
           if (instantaneous->requires_physical_stokes_adjoint())
-            stokes_solver.solve(objective_result->right_hand_side, adjoint_state->solution);
+            {
+              if (conservative)
+                {
+                  const auto report=stokes_solver.solve_conservative_transpose(objective_result->right_hand_side,
+                                                                               stokes_solver.pressure_mean_functional(),adjoint_state->solution,1e-12);
+                  if(objective_result->objective_name=="conservative CBF misfit")
+                    AssertThrow(std::abs(report.gauge_multiplier)<1e-10*std::max(1.0,objective_result->right_hand_side.l2_norm()),
+                                ExcMessage("Conservative CBF gauged transpose failed constant-pressure seed compatibility."));
+                  this->get_pcout()<<"Conservative M3a transpose certificate: estimated="<<report.estimated_residual<<" true="<<report.true_residual
+                                   <<" tolerance="<<report.requested_tolerance<<" multiplier="<<report.gauge_multiplier<<std::endl;
+                }
+              else
+                stokes_solver.solve(objective_result->right_hand_side, adjoint_state->solution);
+            }
           else
             {
               // A purely explicit functional still participates in the same
@@ -151,6 +239,8 @@ namespace aspect
                 this->get_mpi_communicator());
               adjoint_state->solution = 0.0;
             }
+          if (const auto *cbf=dynamic_cast<const ConservativeCBFMisfit<dim>*>(objective->get()))
+            cbf->finalize_controls(adjoint_state->solution);
           adjoint_states.push_back(std::move(adjoint_state));
         }
 
@@ -159,7 +249,26 @@ namespace aspect
       // the Stokes residual. Objective-specific explicit paths (for example
       // density in a harmonic observation or CBF denominator) are additive
       // and are appended by the objective manager afterward.
-      kernels = kernel_calculator.calculate(objective_results, adjoint_states);
+      if (conservative && objective_names.size()==1 && objective_names.front()=="conservative CBF misfit")
+        {
+          const auto &cbf=objective_manager.template get_matching_active_plugin<ConservativeCBFMisfit<dim>>();
+          const auto &gradient=cbf.gradients();
+          auto eta_riesz=gradient.additive_viscosity_dual;
+          for (const auto &cell:this->get_dof_handler().active_cell_iterators())if (cell->is_locally_owned())
+              {
+                const auto e=cell->active_cell_index();
+                AssertThrow(gradient.volumes[e]>0,ExcMessage("Zero P0 viscosity control volume."));
+                eta_riesz[e]/=gradient.volumes[e];
+              }
+          kernels=KernelRepository<dim>();
+          kernels.set_cell_volumes(gradient.volumes);
+          kernels.add_contribution({objective_names.front(),"conservative CBF total P0 viscosity",PhysicalProperty::viscosity},eta_riesz);
+          // CG1 density is exposed through its typed dual/Riesz API. It is not
+          // a cell field and must not enter the P0 KernelRepository as rho.
+        }
+      else
+        kernels = kernel_calculator.calculate(objective_results, adjoint_states);
+      // Why we need objective_results, isn't adjoint_states enough?
       objective_manager.add_direct_kernel_contributions(kernels);
     }
   }

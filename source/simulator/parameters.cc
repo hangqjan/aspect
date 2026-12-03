@@ -749,6 +749,16 @@ namespace aspect
                          "conservation equation. Note that this parameter is only evaluated "
                          "if `Formulation' is set to `custom'. Other formulations ignore "
                          "the value of this parameter.");
+      prm.declare_entry ("Reference density discretization", "normalized",
+                         Patterns::Selection("normalized|conservative weak form"),
+                         "Spatial discretization for implicit reference density profile mass conservation. "
+                         "The default normalized form is unchanged. The opt-in conservative weak form "
+                         "assembles s_p integral rho0 grad(q).u after integration by parts of the mass flux. "
+                         "The two forms are equivalent continuously for positive rho0 but use different "
+                         "finite element test spaces. Conservative weak form currently requires frozen "
+                         "Stokes coefficients, an instantaneous fixed-mesh assembled AMG calculation, "
+                         "continuous pressure and closed homogeneous impermeable boundaries. This option "
+                         "does not select explicit time stepping or explicit Picard treatment.");
       prm.declare_entry ("Temperature equation", "real density",
                          Patterns::Selection ("real density|reference density profile"),
                          "Possible approximations for the density in the temperature equation. "
@@ -1880,6 +1890,10 @@ namespace aspect
         }
       else AssertThrow(false, ExcNotImplemented());
 
+      use_conservative_reference_density_discretization = prm.get("Reference density discretization") == "conservative weak form";
+      AssertThrow(!use_conservative_reference_density_discretization
+                  || formulation_mass_conservation == Formulation::MassConservation::implicit_reference_density_profile,
+                  ExcMessage("Conservative weak form requires Mass conservation = implicit reference density profile."));
       enable_additional_stokes_rhs = prm.get_bool ("Enable additional Stokes RHS");
       enable_elasticity = prm.get_bool("Enable elasticity");
       enable_prescribed_dilation = prm.get_bool("Enable prescribed dilation");

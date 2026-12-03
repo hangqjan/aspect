@@ -1,0 +1,885 @@
+{
+  "date": "2026-12-03",
+  "head": "f8928cc5b078a45588024a671ec50310389eafaf",
+  "source_sha256": {
+    "benchmarks/adjoint_compressible_stokes/m3b/plot_audit.py": "4f2288ab36d4b03aefbf41d57baa04228a05d4fda843304dfdab8cbcd0bf8c14",
+    "benchmarks/adjoint_compressible_stokes/m3b/CMakeLists.txt": "7e5531ea58b1bceb91f0f9ec54702a04f64246c09178c76afbd3cda50a668524",
+    "benchmarks/adjoint_compressible_stokes/m3b/fixed_state.cc": "cd957ffc79f6e0073a5b5d528221af0573575f025c0d272b6e9078dedefde743",
+    "benchmarks/adjoint_compressible_stokes/m3b/README.md": "507f8d77bda3678bfa3768425c750e8949fc5812bfeaf8186292bdf401be51a4",
+    "benchmarks/adjoint_compressible_stokes/m3b/paired_map.h": "c3db4064fb43a2cef6655d91eee7f3f749d3451ec433370f3e0ee4d15d478683",
+    "benchmarks/adjoint_compressible_stokes/m3b/FINDINGS_2026-12-03.md": "76b41cbba0142b84fb86cd976cba84c921afd97a6c8a03be3d97475aa2023707",
+    "benchmarks/adjoint_compressible_stokes/m3b/archive_audit.py": "cfa7c7e2c039b0d4eca9438bd81db9cf1063b50b696388c68b6b7b65452774b1",
+    "benchmarks/adjoint_compressible_stokes/m3b/run_audit.py": "1c4e735a7b753562d01e1bc5c8269bdaea1a93a6b6484522bfdf17c539a35583",
+    "benchmarks/adjoint_compressible_stokes/m3b/DECISIONS.md": "a81a5aa05f9f7fdecc93f8d53fbee8b5eca967fb409e9f35d0fc61fcaf8f5ffa",
+    "source/postprocess/dynamic_topography.cc": "10616a50e5b6297c973aede528c9493f670143e7ba826abac6ea587589eaf955",
+    "source/postprocess/boundary_pressures.cc": "15d01ce063c2676a5be34c9ea85e8f5b01d75d5eff8bba0bdbcd4b4ad875dc44",
+    "source/adjoint/operators/dynamic_topography_boundary_operator.cc": "ac123f0c05d532a0789715176743a573fa97cb577f0f7aa2456e076d86478256",
+    "source/adjoint/objective/dynamic_topography_objective.cc": "db3ffdd33ec88b45889008fff63d252b3c34298a44849cbefc2bd40bf9f0e6a5"
+  },
+  "metrics": {
+    "debug": {
+      "cases": 81,
+      "smooth_passed": 72,
+      "P0_trace_gate_failures": 9,
+      "max_smooth_fd_error": 6.937058566469645e-11,
+      "max_dot_error": 1.5265566588595902e-16,
+      "max_pressure_seed_sum": 4.90059381963448e-17,
+      "min_active_mass": 0.006944444444444444,
+      "max_P0_native_assumed_trace_error": 0.0009596591925664869
+    },
+    "release": {
+      "cases": 81,
+      "smooth_passed": 72,
+      "P0_trace_gate_failures": 9,
+      "max_smooth_fd_error": 6.937058566469645e-11,
+      "max_dot_error": 2.7755575615628914e-16,
+      "max_pressure_seed_sum": 4.90059381963448e-17,
+      "min_active_mass": 0.006944444444444444,
+      "max_P0_native_assumed_trace_error": 0.0009596591925664869
+    }
+  },
+  "case_manifest_sha256": {
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-velocity/input.prm": "c1b9feb68952b70afedd021dfe2c9ec4ae1df706738b348b63233698f73838cc",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-velocity/run.log": "934b78ba7652e8a73455a19c841c4d5c44d7c19f1bd70b27973abb5b7d0c99af",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-velocity/cbf_audit.json": "af470ccf67682ca67a884dd5a3644a0b7c1e7e90ec6416f1b9afaafed6696659",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-pressure/input.prm": "b85ef62b2a3277e24289e462554dca1f581ad1e6a9443350c2015cd4275da677",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-pressure/run.log": "887a7b5a354e5476f1de41837769783f1016de015955c0539414a384b104a38b",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-pressure/cbf_audit.json": "edea065ec73b0657abe7025e5c7a5048940b31019ca2fe59d91b646461ed0eda",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-pressure shift/input.prm": "4ed2bd23fb464ec887067c63cefdffa5f6178d250f3ee1a1c5e020ef1a8b7bfd",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-pressure shift/run.log": "d330a303ffbc1dba3921ba0b2d0ed3b78acdca843ab6b421ba16ffd775773be7",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-pressure shift/cbf_audit.json": "c0ff94c344b8f68b98d00b126dad813d6fa571ec6e5664d9ee70db6c5acc359a",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-eta/input.prm": "92b5504c35ccdf672a19bdab19206e074ffd23bcd7ca9bf64e82c5a7a12cb336",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-eta/run.log": "d1c8d7f888671e069dcb022b1187d74ab87f9fc75562ed095f3ae5e614a740c3",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-eta/cbf_audit.json": "df5b50fd463acd708fa0186daf57e48d1bd2f3fbbc689008daa33f1172180ae3",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-rho/input.prm": "3ca06e43def11172bf95f2a0d0232a26308fee9aef46ef1a0237df27d3f5a688",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-rho/run.log": "dd7c2485cd1a918413c70adac904dd5dbce507209f73e795fa0d01ac2008c49c",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-rho/cbf_audit.json": "8a441980a068d9df6cf3f6243eb12f29034199b41643d06c32ae95b64a573da0",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-rho support/input.prm": "6da9a311a96c68f67bdff57d7547fe33db3e47892cf8e1b10cb9096ab4763915",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-rho support/run.log": "072a904efb5febbddce37ee0087f0991b7718167f938574ffca07ed7a2339e38",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-rho support/cbf_audit.json": "1fbebec8d84a8fa2a5aef804acf9cd704cce562b560e16f978ef460cd0373df5",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-rho volume/input.prm": "6858e7d9061a6f8f5ea6d8e6a8031736f8b76e4082bd9a08c944a4282fee594e",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-rho volume/run.log": "b5273ff5c81ee5c5ceb4acf58dad41d86722a94762d720cd3c157eff7a5ff63d",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-rho volume/cbf_audit.json": "9f5b58d112a3136e544d9684fda97f5498f907185376e3619cc246ad69edc026",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-exterior/input.prm": "3b76f6b8c703607eb0f69d78aadc17ec0b6419301d2caf3f67f0c923e4a7dd8d",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-exterior/run.log": "9dca310204cd16c31b9268e3a8cb425a5bcbe53f0542c044d38c22e47caa03f6",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-exterior/cbf_audit.json": "a4f56b33778ac0d0397919d42affda8f8fbeabf5f8af5f63998803db7b3dce5c",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-cell rho/input.prm": "c9a1aa3b02d73da708daa936851c825ca04d0160c907e1e686de2d0580049a15",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-cell rho/run.log": "857bdbdefe25fe01b844e8f392ea16903d6761d54b91a218310822e183f62b28",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-cell rho/cbf_audit.json": "133f3c3c17fbb87803f98b4d8e8a7aed6e3b2add2707dd04e34a4a0e215eb167",
+    "cases/debug-2d-r1-np1-bottom0-s0.1-up0-cell rho/trace-candidates-rank0.csv": "92a9d3b9b22a101026b10e780c07db7a2fb9b447dad71f0df5fbd205451ad343",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-velocity/input.prm": "5b28093e135c6a0c325b3ba6f54e21513eae4d834cc7449dceb048028b7da292",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-velocity/run.log": "90451f0f51dae167abfccb318bd208bb3847b057a1c30e0818ae9b063a2cbaab",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-velocity/cbf_audit.json": "31232b466059e36aea9cc873e62906ce52584975d92e6842dda63d7c5a4a89bb",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-pressure/input.prm": "8dbfb11c98adbe6312816baefd10f3980f7390cbfa08b9de3b788276f97f83c9",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-pressure/run.log": "122687aba002ab5b846872d75fb711688530e23686e09687df8a0dfe3ca7c69e",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-pressure/cbf_audit.json": "39759e236157f740e011efca56e37c937ebb6048e126aa496e195cb032ad113a",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-pressure shift/input.prm": "2733cb706dd99c2f63a94d0d6a2043738d57e98a4aedadfbee213ca405e7676c",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-pressure shift/run.log": "9bff5507c4387255468f643ac3bb1f446d3e8b0d5a6efa61f76cde3f19666fab",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-pressure shift/cbf_audit.json": "ba7e09a39852a93f4debda0321d8d7aa5e9ea613b48562b595078f10da29e741",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-eta/input.prm": "892cb6433cfbc584f1ae3940e909934d1d20ea640ba00ca6af9e6308c83cd00a",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-eta/run.log": "feedb629ee39a9b439ea5752879fe20994943b7615df7b4fa52b2e7990a3008f",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-eta/cbf_audit.json": "cb4d6f47bd18ff88b255ccf36a619c106b2a1000c3ce4cf05fc36c59cf1c2e11",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-rho/input.prm": "1c38eab2494eebedf9ef7d529f34d616a1344d6b1b1113a35aeb8c01cf54335e",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-rho/run.log": "36777ee2fecfc7533ed5a284cd073f881eb51aef2ff96a3a3bb241b376a2bbaa",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-rho/cbf_audit.json": "bd0e3b7d9df28c6b8f9d99632e66100037c8982d70e157bdf914f51b70e8191a",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-rho support/input.prm": "bda5a710ea9937a46ebd84739c1c6958bdf95bfb74e33619b156c9a72c62c858",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-rho support/run.log": "6fc2f9d2d2662618af6309adada450185e91a6a126f162fca84c6474faf3fddc",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-rho support/cbf_audit.json": "cd69d42f529ff7737743a0b4461ba3b9653b9469ed50c3e39f75d85295a10149",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-rho volume/input.prm": "a317026c74882d4b56a15c6c3119c79e4302dcd3b4677b44d30fe8fe1b54446c",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-rho volume/run.log": "6d242027baa0e5c45171cdda0160c13cb7bf999d186c3fea5dd37ec27bd643b5",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-rho volume/cbf_audit.json": "4c5eca2dbb7fd669dd33251cbfe2c0caca41c2971d574981f08809438d0c77f0",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-exterior/input.prm": "ce94f0a195881c0009965cbbadcde0ee2d6a43b7218acec5c085507fcf1f4105",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-exterior/run.log": "a65274be9462bf935fa2019c50043a17c8687bf809b3891af52c608b2230c666",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-exterior/cbf_audit.json": "2a401518925458613a68335c28c33c45e18f2093abdaf40ae129e0b28bf940ce",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-cell rho/input.prm": "bc4fdeafb2c2e3094c116802242df84b2c67f2fed0970d15a643a54ab716b3aa",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-cell rho/run.log": "6f512d33acf337b3e0f431fb07704fca604fb8be3bf479209913c20257863747",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-cell rho/cbf_audit.json": "b9592ce80f55c73900bd983397001f00156598142a85d6b14f8332d4c77ad8c5",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up0-cell rho/trace-candidates-rank0.csv": "85e507709c9505c6cc47d01e602dbf5e0c418de9a9922d784c99a741a8d5f079",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-velocity/input.prm": "85912a794da5f761f0304719f2b0a7f1e430c740fab5b47c5b5394601ea01bd5",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-velocity/run.log": "9eb41196ac76ec044b7b30b9c67b89e3f68f6dfc22bc398a27c8b60f51f0fec6",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-velocity/cbf_audit.json": "0ab66eb7c5fd09b74b6b7b99c8a840ee2565280a43a10bb2980e332bc5b70699",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-pressure/input.prm": "46603f730674031146da7196084c7499ed2d1e81d7aab3c0621e2f12cbde9992",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-pressure/run.log": "a8ed7fec2bc523f969bd6058f3c8c53dd27bc44593ec323de209f74b4d720b97",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-pressure/cbf_audit.json": "4a17c6111057b543acb1a876bf23ab850c0d50e1d28adf4264f57e13362e08f7",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-pressure shift/input.prm": "265e41ab10d0ba0f5db7fcdff0d07f8e9f0363ee126450343c2fb66150866110",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-pressure shift/run.log": "7d106970b944ae064a688bfab4e2c1dfe8250d2adcc96646473517966c534962",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-pressure shift/cbf_audit.json": "ac2c01ef17fa995068e25f91bb43350b3cef47fc5d94ac271718c173e9d5f686",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-eta/input.prm": "615bc1167f13e3a8acdaf7deea1e2b5fdd3b2d7fdefb6c53d61d1972df6d8327",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-eta/run.log": "072eb470b037dd88fb87ec5a82fa53c92a5a98435832c951a621a40fb3a529bf",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-eta/cbf_audit.json": "a9e1e07d48b74a5c3ca5aae9b0e163173be6dfe5e50b14bbdc844bcf665e5755",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-rho/input.prm": "9e0f5ddf21e859379b753f1ccfd64f37ab13a59be6b246563979d37f8f6209c0",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-rho/run.log": "4ad118abee5f642550a8843d4835c813f5c775b27dbfd621b9241bb3e74bb237",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-rho/cbf_audit.json": "dd3699c50d5501dd51072b43906861b775282747b6215005c807795cb5bf9587",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-rho support/input.prm": "cf1c531ca4e77fdd770bb42e76da544aaa823d89404a68466dd66f72ae9c55b4",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-rho support/run.log": "3370b32392bf679ed471aa5df02b8fd49d739b422f31db538783c71fbec03c4d",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-rho support/cbf_audit.json": "6d6d31574f7e9c28df2f8d1226e73a3949a4c9d680a3436026959953c98e57c9",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-rho volume/input.prm": "5d710dab6b3bc8f22c260608b3dc87591f87b2fb28ae5452036be04d6dbb95e8",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-rho volume/run.log": "db40585a8fbf0ce9548ed7a647f79c09dd617cd3a9df92f2ef8b2d1e85581544",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-rho volume/cbf_audit.json": "e6895ef357fb896a79252a3ed1a665542de2fbe0e0a3b580726b28ab4077414c",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-exterior/input.prm": "1c80fbc0715973878bfe4c72ac2c4d7dce148bb31c03cd0e9137a6938472b841",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-exterior/run.log": "ca639f84094145926c4fec835b7553c7892bfd829e5cd6a6b9952a16950d952d",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-exterior/cbf_audit.json": "a8fb462039206a6943cb8ab9357ee4c0231ac3766283266d60e0ceae9aff8953",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-cell rho/input.prm": "81a44c7b9f5d706f31185165e9a8c096742d8e7b3f541383b0c122a7a43c1045",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-cell rho/run.log": "27d2828f38514c4083c6d1925bdc0185ae8458325e60ce124e527d2f632dbf6e",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-cell rho/cbf_audit.json": "c59129c8c797b53ee63026b2b2f3df038e9ee41d635c4a0277847328f0a3d766",
+    "cases/debug-2d-r2-np1-bottom1-s10-up0-cell rho/trace-candidates-rank0.csv": "004bd2439e20e0de33f1bfce0075ccf3ff1e98b2027abdd260037355fb8ca6d5",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-velocity/input.prm": "4f40d4911f1aac70dc4f6b56901a08130bf223fcf152b63ddd7f69cb567e5ccd",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-velocity/run.log": "232c3ceb7a5c2682e3591d0c4dfc20ea28c7080c0b09eb6b420ac2e9a98574a2",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-velocity/cbf_audit.json": "9cf26cae596f4f2b9406455f6c196181e504ee57987875c84492b06e9e6d7fd5",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-pressure/input.prm": "35cb242f95fc0a597a213e0e1c8e7d31acb955e55d532ab0a04459897e0ac229",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-pressure/run.log": "8b3fe5993a8a1b9c8a715cd70bd3ca19dc719d3d4360bfae7fa69862dd528dfa",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-pressure/cbf_audit.json": "a9750727c29eb984f0942b675ba547b6fdbc47e1222115ade41e58442443b483",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-pressure shift/input.prm": "2c6493724d012e037e440e71eb63025207207d54d7132852aeb7250af08a2363",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-pressure shift/run.log": "76786623684be62228b7ff74d65228b99831ba40f8b6d0062e0c890382eedc12",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-pressure shift/cbf_audit.json": "a0f1d57a6062c9f42795dfa77fb4aaff8e2fe3a91a783141c5927fddac6870c6",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-eta/input.prm": "1a27c957c00ecc891ec2d35630bde7a2c730d9efb528ce825a5b0d50da6d53ce",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-eta/run.log": "8ed7dd2846284c427809e72121d42e89dad14a92c2b011f1f434e33f21260821",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-eta/cbf_audit.json": "e8e25b2bbfbb8578547f703cca737aab30f5a99b8558f2ad012ae0da9b3a40c9",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-rho/input.prm": "60331097b5b016e13786ce0261395c7f2c64ba9518dd6699be420335e8670a6f",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-rho/run.log": "88cd4f4938d6e4cb762b856deb71ca5e5b6b675223728885577bf6bf01340033",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-rho/cbf_audit.json": "5faeaa5f029fdcaaf0dfea44033348e100fe55f185c6a672b5510bd803a2da91",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-rho support/input.prm": "c18da0bf285891bdb536290bbe6a25aa6efea2ae34cf637678cfb3a700fa699b",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-rho support/run.log": "393ea1cdfe79e893b82ac46b269133fb58d5ef22ae599a36d4e1ba6fd2360d46",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-rho support/cbf_audit.json": "cb6e50687fa7df1f1a3f840f6263be28e67833d4919df1fe88ff066b37cdb4ff",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-rho volume/input.prm": "a5c02c8cd73f1e4f74d8d8b0f80ed09ff365e4b32a98ff3effe647d2bdec8cd2",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-rho volume/run.log": "e62996b198153201d84b9c049584635ea642443fa3c3d11d23fd8d47e8493028",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-rho volume/cbf_audit.json": "5cf5494ccc4bb90048a37637d01b137c0406533e7039891f2b492c0771fa0c04",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-exterior/input.prm": "52e3ed746bade14c7527651a0bcf3e6c79b93f455af8838a94e49af654976530",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-exterior/run.log": "b2c391e62a72521105b25f004d80c7f5b28f39a7e88724ed8aaba190ef9cdf9c",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-exterior/cbf_audit.json": "7e86add3cb906f2791b172727010bf2a425be2e051f459e09c6e93bc3809b180",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-cell rho/input.prm": "d12664235d1a818eb114e5b2b25b97eb20ab5e54d2779cb16c2df0a4fe67e3e7",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-cell rho/run.log": "307e1ba4003bfd8e549a284e01842043339e37643f0160a0b02f981813354a26",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-cell rho/cbf_audit.json": "c0db9ed338a6fef195a0352690e49b23212a49ca64f423bc033e48391ac671e1",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-cell rho/trace-candidates-rank0.csv": "7f801f97b5d5458068418ee92809404f626caff49fede528ce0ce3a5345b17c2",
+    "cases/debug-2d-r2-np2-bottom0-s2.3-up0-cell rho/trace-candidates-rank1.csv": "1590c1a4e2c61e15ad5635af6323bef1d4eaf894028952de3085f47b2fab7f14",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-velocity/input.prm": "bdce5105ed87ade241036891c32649a68a6d31e0e1145cc6dc63f9b609d958fa",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-velocity/run.log": "a0ea4c23179fa5292349479d058f9069fccc4930b1b8e989170fec5f5388bc0f",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-velocity/cbf_audit.json": "29df5595b0ed7685e35ae087a851c6dd2a262a5d5334b371011867702f5e307f",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-pressure/input.prm": "5a9649047cb7fb54af4f08dc3ab2fc6b3d311f6e081207a5a826624d326abbc4",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-pressure/run.log": "b4ede9a82097371ba84510a3a0456c02fb4bf540b7bbc7b5cac0fa606f09da13",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-pressure/cbf_audit.json": "01be15c63092bd6147d54fcc76a9454df4d3ff54164f564405c0a4f7ecfc9363",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-pressure shift/input.prm": "cb0f6598471bb18453476fd9ef6cc3d3b8110586c1d9c1cc072fe46e8b39e3c7",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-pressure shift/run.log": "2557c246054d1e6fc485eef129dbeefda0ee4e49c9345d328e782eb9d5b907d9",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-pressure shift/cbf_audit.json": "e3af237ad8f757ecd3decea2182ebff0fe63b6f46e7cb40c9bc35cd51db8284c",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-eta/input.prm": "b7f9c1cd1297c68e7ad2820b28a7ac4926d4eac986507580cee8c3240c03e880",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-eta/run.log": "1d965c723c3a7591577b8bac6f87dcb18bf4f8b28e4004e5efc2e6c57a7282a2",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-eta/cbf_audit.json": "25817ffd4e9adebb310e19c9de905a4bd63cd5e6a693562540be86ce3a1f4de3",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-rho/input.prm": "43199cf1ca4a5cf31b386aa1843077aee89cbe716124f5f864d0b593b61ad1e0",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-rho/run.log": "06f34bcde22a71de8bfe890ee582ed4dbc9e58a87eeaa809344bbd1899e5f9b4",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-rho/cbf_audit.json": "190be029caeb238154180a336c6411f3d776f03a506306bfcd7419f9a5374abe",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-rho support/input.prm": "36edbe805994b453e66ba8b745611f591db73975b1f06c2b06e152f46eab8055",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-rho support/run.log": "4b46197c0c2525a141ec86c0a3774ccdb8c6367012aae2391c45c1efbb1787a1",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-rho support/cbf_audit.json": "0464976f85a67be7d3b917ea062a02086320db8639167b14585d0a174837e018",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-rho volume/input.prm": "4b0b315616ed9b9d2b74889a17009b1d0544745c6779215eb4ed5bc9d8efccd5",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-rho volume/run.log": "eb6c76703c41a3f64021058888a4a2ab35f95ea475638a051e8105f73f23018f",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-rho volume/cbf_audit.json": "d531c50adf0cc456fafe6150f78b582126062229c622f4d6f863f2adf20e0ea8",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-exterior/input.prm": "ba95104601c8e88440917315ac89333678016519f23f1b642dcdeba076035a47",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-exterior/run.log": "795767e26d977757b78297e535105d6d837f877b736ff53f00d5a0c11014636b",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-exterior/cbf_audit.json": "77fcd0cfcfa81dce518828fb7580e0bf48ca32c2fe962fcef2e88df8d2b5dab0",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-cell rho/input.prm": "408403b589aef6c036434172febb9338984ce5c847ae7405a074c83b43e3d639",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-cell rho/run.log": "b308be5dc04fb5bf326001079c68e246e92a4a9844cf5713a30aed423828c0e2",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-cell rho/cbf_audit.json": "3d073e953455d2daf459c855ba57d2d669d7c8b7d30b232b8c566c027737011c",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-cell rho/trace-candidates-rank0.csv": "5120a4fa6bd21cd2d0b3f0a7e4b1e57feb0ee414e1ab31b8e673efc38cf08c95",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up0-cell rho/trace-candidates-rank1.csv": "7f801f97b5d5458068418ee92809404f626caff49fede528ce0ce3a5345b17c2",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-velocity/input.prm": "bb8200ea3c359a2277b8972cdc4fe90ec6f6a8ff91602d1480bc8fc0417f6b77",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-velocity/run.log": "c2ad22fca805dec0bfa7bb009b0dfb9850d9cebc1d7af48819ec1ea1b3eba6c4",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-velocity/cbf_audit.json": "e328d732029066e4d2f580a4526c637b29b477b5da3460a78a54c2e4c11e1695",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-pressure/input.prm": "02f349e8ac7feb50f6fc6aa088c9cf6bdf19a70c220789e01a773859a7763401",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-pressure/run.log": "be3017310ca6260bdd3e13b4ff51c09fdd947a3f9d6a888ba3e660de269e12da",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-pressure/cbf_audit.json": "d7eb54533452b7f9abe9fa7d9174872cd993f79be562a5e2eebf6985cb56e3f2",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-pressure shift/input.prm": "9e92509f28a2b46dc99cbe855165b87d05f33bb591ec8d13dc5849c10198c073",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-pressure shift/run.log": "2638fe0ea0f1f515979c4eed39772d18a16dd2f0fa656df821cef655b77d9381",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-pressure shift/cbf_audit.json": "fa0eaa977919b98fe0e9b3fc58af69b99713e3dfddb6c77bf6da06e1d6e4b8bb",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-eta/input.prm": "c4f31609243ec7f0b096cb1b021e878edfcfef0ee64c2a54928fa16d027317a7",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-eta/run.log": "f27a42e0d7a3c8bd8378e3ad6df5a83eb6c57ceb42e095bf1e63d9ab447ed584",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-eta/cbf_audit.json": "e2903a3454d4f4f52c91cd60e90ce6e49235e38569d85b0b7a270629f74a6c1b",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-rho/input.prm": "0d7f104165f1058b0e5c35e8f68043d411c50e11936ca08d4abaffadd0d13f69",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-rho/run.log": "42b049aa3fc84e24d0d8c8045a3f854d41e42fa3bb1f16478591c8248957def2",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-rho/cbf_audit.json": "96a48c7babc9828ebc1431e3f2e1c181aa0a56cb674afd1ac6de8168875c5538",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-rho support/input.prm": "38a50ccdef8dea6014d3cf6ddf355a864d609fb339c846b644597d0a0ef16079",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-rho support/run.log": "9b62d984a7a3f958b82932c8352c118271db86d93bac463e2c7da451c013f6dd",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-rho support/cbf_audit.json": "85aa8a12e18fac5261b634d89c3901e53e97e9eb00eed3b377c4f2d76a0b0cd5",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-rho volume/input.prm": "e71d025ac85cb4a0f8094a40c117b96c75e9abce7e7843fc384e1b2399ddd3bb",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-rho volume/run.log": "4a71fb0abf72d8847f1583757e1163afa0c202cdc3e7cb836c263d9033a3a04d",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-rho volume/cbf_audit.json": "5263559fbdb4f43163e629a42104a5ae8da75a70bea97250e36c43e0656535e7",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-exterior/input.prm": "ded25a3456bc4aec831fc961a8a602318cb22faa93e7a283f2c889aaff9a16e1",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-exterior/run.log": "4625e9908b12f60772273dd62ded5b5632d17e5498ea5da92ff8f4058fcbf104",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-exterior/cbf_audit.json": "c1c0d53ea5616aa0eb5a7661d48af2351f0e222c24e8e4570ac9193c9468aa79",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-cell rho/input.prm": "8cf8d461c73a02d6cc4f28a3abb454466da5abb619ebc57b90a057f4d5e2089f",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-cell rho/run.log": "22c4b6504b6094311495592af4f379f8cb0370058cda87f1553f298de897591b",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-cell rho/cbf_audit.json": "56e9a7d273f0c5b3f940c62d77f43850e879ff574293e039191713fe3713303e",
+    "cases/debug-3d-r1-np1-bottom0-s2.3-up0-cell rho/trace-candidates-rank0.csv": "dd4386110d0a0748642dc11ebf135d2b8aae5eda10232f793ea4920fe3f8683c",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-velocity/input.prm": "ba751eaf5cbd09cfa656809792e84ecc010640191fbb65704171b46ddbb5c5ce",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-velocity/run.log": "d23a74f04f3ddcb4fbd5b2d3fb534d058629a9c7dbe0496653203de717f754de",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-velocity/cbf_audit.json": "effb0348f5b3f68df91714c5d91c18ea0172a9a10b2f780af70024b672cc8c42",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-pressure/input.prm": "80a635721ee0a25b56d390164e94dca3a1b1d56345b2cdcd6097d0fee3a27323",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-pressure/run.log": "da94032997126ab8e597f48c13bbd86a60b4d2cf6e80a55581f51abb24d8076c",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-pressure/cbf_audit.json": "88f62bdba651958e05d1e3181e3503d3d17352467b5366e2375650992aebe229",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-pressure shift/input.prm": "34e88fbac076f97c366bbc79df01bc53faaadb7d054b1404f2d00fe61bd1acab",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-pressure shift/run.log": "163e701c2ec003fd3503f8fefa3417a8a64546105439d7f3a89175173c3576b1",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-pressure shift/cbf_audit.json": "a2f49e376bde0742f2c54266df94e46101b604900eba794d46c223c51c2a8c3c",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-eta/input.prm": "48c4a38570bbcc210a28b661696f91038d881663654f02c1abf0fbc7ab4c0dd3",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-eta/run.log": "4da0fd1b517bd6218cac1a4619bec1aa9376cb22391f989bc0d4f1191c6be1e0",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-eta/cbf_audit.json": "9f80bd05969f9fb4bcfe5151c005ac8e85536e10b7c45b59a643f683faf77ec3",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-rho/input.prm": "9518fd6892135b2cc7e94a31c99e679b824badbd9b82f73b7b4a54aaf6599069",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-rho/run.log": "ec46b4ef32887aa56e225d7be7c7130acef678d422b1f6c52dc1bb62cda8383f",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-rho/cbf_audit.json": "3fe8002f8b3eeface1b480fa2d5896dcde8ad8055661fb8e1ec143e6ac656a64",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-rho support/input.prm": "bb3bc258a82ef74a585f6c85a6a3cef8127342872f0ae5b3f9c8c3e221332ed0",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-rho support/run.log": "57c4050d83634d27c895e27a20d4f0720cdb530f1372f4da41f9384398a84183",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-rho support/cbf_audit.json": "7c58184647a7efa58130f698e4373622d27da266232582570228ca6bf7a227a5",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-rho volume/input.prm": "f83651c765aa0a7ffdfbfae13c8fa329d76b95af0a276b4750c7c96891c8ca4a",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-rho volume/run.log": "2a63081ba2e080223cf80d1ba3b7bdab9c549e6d050a05546af0e347dc01ef10",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-rho volume/cbf_audit.json": "6b427eb1102b959b6d29c676917e34f8f7f13a76e5b51474096739fab2d0dec5",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-exterior/input.prm": "65ca815abec56fcf87e27a03a29fa6cba20b43b8ccbba1bc6153aca040e78846",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-exterior/run.log": "ef07bfb77df7a73da0aa25ad7dfb02dce410d7d793d5f212d910d977c36b5839",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-exterior/cbf_audit.json": "ea412b76890cabb8777c141bfbb647ace95ec21560e4905f52034ac341b0e5d0",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-cell rho/input.prm": "2e148465cffefa53996492856cc80f7c2f00e2e11039da82509f6916e50032a5",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-cell rho/run.log": "d36cef1ab05bcb4eaf9503ace070e15abf2486aca62b46a4199f9b350ea84457",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-cell rho/cbf_audit.json": "4e9eac00e97ae387dd708a74c965c2351d790a122e361bee2701b7cfb49e443c",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-cell rho/trace-candidates-rank0.csv": "171a3710cfba26986ab40772f3c5a6c4c3587ed577f1adb6c27127c07f142168",
+    "cases/debug-3d-r1-np2-bottom1-s2.3-up0-cell rho/trace-candidates-rank1.csv": "7f801f97b5d5458068418ee92809404f626caff49fede528ce0ce3a5345b17c2",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-velocity/input.prm": "fb4788e316013c62ebe5391efd50e4c2518ac4f6bac1ed4155e9ad474a6ee986",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-velocity/run.log": "308a09040908a0edf949ba3a7e742bb24785f57c23579e4c18cb0dbdae160858",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-velocity/cbf_audit.json": "64a83a06a17d20a2c19c9cfd30279b6084ae2c72e524204ebfac9073b17f7e50",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-pressure/input.prm": "232f20ed7a848babffbd4c38846d1b12683482016b5fd91fe8cfd4a2f068fdd7",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-pressure/run.log": "7e31a1d5278b383ea0d9ba4b94acc7980f2b29c9e9cf35784be785007b8a195e",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-pressure/cbf_audit.json": "e96165dbac8f80b43793ec1d1de0547a7958c5e6e01d7056de4ee61c08ae48df",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-pressure shift/input.prm": "f40022e57560cf57219e907189a947c908c882893a6eee65ab260e70b6715cb6",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-pressure shift/run.log": "2d5879100f054847852e3000cc74a9ade9589f743d249dc72105ddce71b1b8c3",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-pressure shift/cbf_audit.json": "edf8507a94fc5c0b9ef11cacc540d28cdc42f6363ba5e77eb9d1364ff44e99a7",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-eta/input.prm": "e7a012be2d3fdc926b92af2a895362fbb6d1babab2507ee9ffedb08d866f178c",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-eta/run.log": "be4a97259c700dc575f433cd7d3686bb6a8f431dca84daeb9c34e1b99e0fa0b2",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-eta/cbf_audit.json": "97775d866edc6d62fe580b0bb485b62bb7b55fc429e66b86985a0400cca85024",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-rho/input.prm": "e5535496b2a779b2bfb038f3e78d67be7e4384db51b0add8c7ce73529c962108",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-rho/run.log": "3c17a58445d41c7d05c1ef9488f7ad2037953241ad926b69a342862685aa8f5f",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-rho/cbf_audit.json": "549ff6329148f9e3b74f209dcbc613f8d92a5c99d8a5e4a19a1167ac99599cf4",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-rho support/input.prm": "8905c5f96d7113151b19f06d8183e0658a2f3c1385fdf0a0f4a775064341fd91",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-rho support/run.log": "45840d3c388075e03e1f1ad5797759de73926992f9683fc7d1b5d6126aad5cef",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-rho support/cbf_audit.json": "1a7f3fdff5dc2ee08b860bc525c18dccd517aaf28fbccec9197bbcd034fe4fd5",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-rho volume/input.prm": "717c74879febe1e90cd3e4466cf51b75f315955b4ff3dd0dc5edd9fb1b739fe5",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-rho volume/run.log": "4c0f5a4bffd4678e1f8eda0c57edfa4c9e872ea258e77bfaab5c8a98e3454015",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-rho volume/cbf_audit.json": "0b781cea4dfdd31dc0e57de865f7b54421c850bc06043cea4ffad6b8f79891b7",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-exterior/input.prm": "b72fd649b765b1bd802cd938de88f52c25c662012851d243123e22c0491bece0",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-exterior/run.log": "8b58d2b5cdd10b606f89e484e10ac603d5065b654615f0e52a9e7cf1a5ab1c65",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-exterior/cbf_audit.json": "b9141fd5109edbc4b9be9fe16d0122aebc716ca163ee5ffaa73dd005eaea8e46",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-cell rho/input.prm": "ca4810708f768cde453680471661a07f613ac6d5e584486dad3a54fcee0c8d9f",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-cell rho/run.log": "69099bbbc022fc8897320a8944fd9092c6b22c9ea90ebe5778a299575f9a1f34",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-cell rho/cbf_audit.json": "b055113236e3134eba9e7dabb3975eabcee8b17fef8a2e46884204401f8fa8df",
+    "cases/debug-2d-r2-np1-bottom0-s2.3-up1-cell rho/trace-candidates-rank0.csv": "8fe8a39365eed8b6d38ad6b1d7e69a5276633dd3550f3df8a5359393a9bb1bdc",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-velocity/input.prm": "e74c0f94d8c5094eed10a1a15c6674097dfb442420c6290401959b76b86c1200",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-velocity/run.log": "973825b32748297840d39881432e7873d8507370a72690d1f2ee67438e0d38e0",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-velocity/cbf_audit.json": "9fdf1733cb27ae1dc8b31d45ed22fcef324bde4d1d9fbc731b4b97ac8bb43a47",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-pressure/input.prm": "61371c441683b285c37276c31b6c7efbbf101d97a2a8f178bb2cb0863beb5dd2",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-pressure/run.log": "28446a540aefcbe20ebec43077b9f7b55b9f57e96a9a3cda741c8279a8b05376",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-pressure/cbf_audit.json": "d141bae2ba9aa6ab3de5095a438e066dfd96442e8a4f489294bfbf01c85eb673",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-pressure shift/input.prm": "02cbfd866b03354ff0216f4b4a5d5f81c16fdb5d058bfcdae80e8ece30f29a3e",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-pressure shift/run.log": "8b145e3f6249972af4c6490989e2e6aae706a4d5a1ae66cc7636235d868ab2e8",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-pressure shift/cbf_audit.json": "8e8b51fcd06daabbb79aa58e518901156aff0ae6d1d126948ce1391c8b7e5749",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-eta/input.prm": "f75f6f5399a4ecf59b06ece49b45cef0f3689ddebcda293ca38eb1568fdf3361",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-eta/run.log": "7227d21b59c436e1a3e2f4d3cb44b275eb9af4d6433d4a0560b987d1fe9a0ad9",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-eta/cbf_audit.json": "234fefcf1ceb9fe281633d4ccc826753b663d5890d516e948585ddfb2983a7b7",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-rho/input.prm": "dffadab260199f50c0a3765dd07c61ae9dcdf71d452fdb5d313a8566819f46b8",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-rho/run.log": "f17394cf4f4d47324c6f6eea0c80f5387f8c0eeae0bc0ca6cb9796f517a64987",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-rho/cbf_audit.json": "66099624b55ae432a5df009ae52eca68d028355669cd346b1cba37dca5be6c02",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-rho support/input.prm": "1177720f07b0e7a89f9532f1029004283656193ef1187b3fc497f4ba847c47cf",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-rho support/run.log": "1cda646d7f98fa4100dd9eed64ac908d39c0e5184fe1bfc3e091c88744267a0d",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-rho support/cbf_audit.json": "8e87a9bea85bd1c3a8518203b8d87dae1adcc49e92a2de54d92f79604f3d1753",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-rho volume/input.prm": "2b2698fa18ee0b8394a193f93ed222e936513a8a9318621402107bf2bbedc46d",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-rho volume/run.log": "08ffc37603b1c1034a0c49a8d28def11630afb513b0f180de37fbcf4e473d6e1",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-rho volume/cbf_audit.json": "4ae8c52c1e4d618fd8ebd31896136572a4fcbcd32a437e7361da374c79c550df",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-exterior/input.prm": "8e037b45a9314f847a3985b3d6d661f8f82c9b0cde0e465a0e23c2ae07be78ee",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-exterior/run.log": "69cc2da865124dcaa6250a6263c686844d14b7204082878e60e4870d1be759e2",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-exterior/cbf_audit.json": "0ac4abcb90b7ca753825e5e3f0db7e644d2b952a11f55139bdd66593d9deb136",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-cell rho/input.prm": "c4be8d5a1d92e3fa75260793c023f40dcdc4dcbc38be027ebb81a03476f3d63e",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-cell rho/run.log": "e5e6d300e9b38b5608bf9e9f3ac8575126a1f56f50d846ba7591d6780d4dc15f",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-cell rho/cbf_audit.json": "44c34246cf6457798063fabda2646a9e0eefe74f826f2fcfc085b537f8a40e37",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-cell rho/trace-candidates-rank0.csv": "56d1d8d2dfdfd02e290b3b2b31e25a8c5fe1ceb9c428ef2e773fc9ba3c5a5cd8",
+    "cases/debug-2d-r2-np2-bottom1-s2.3-up1-cell rho/trace-candidates-rank1.csv": "7f801f97b5d5458068418ee92809404f626caff49fede528ce0ce3a5345b17c2",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-velocity/input.prm": "d5f8018fa4fc428c9a9773adeb6229d650fc5612eb1f5efce0d13dac0ae080f6",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-velocity/run.log": "eec0c02e5201d5d82a82cef140a5f06f6f77890c2ddf0fa42e1d3d3d8fd41e6b",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-velocity/cbf_audit.json": "af470ccf67682ca67a884dd5a3644a0b7c1e7e90ec6416f1b9afaafed6696659",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-pressure/input.prm": "0b7d625d7203bb04492fe2dbd6c1aba795934cf9571cd2ea2c2fd7963513e346",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-pressure/run.log": "4aaf55aa271f08733a1626c933670e6879db27a466e8c6703e67198feb21615d",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-pressure/cbf_audit.json": "edea065ec73b0657abe7025e5c7a5048940b31019ca2fe59d91b646461ed0eda",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-pressure shift/input.prm": "f5ddca9fbbec3506ff31752c739b2b8f3f3d17a8612a36b3d6778f0dd74ac09a",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-pressure shift/run.log": "f1037485ee5b58ef52ef1eda7029392f4277811bd9b857c5d2e0fb1bac06bffc",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-pressure shift/cbf_audit.json": "c0ff94c344b8f68b98d00b126dad813d6fa571ec6e5664d9ee70db6c5acc359a",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-eta/input.prm": "90fabf1eb52efa5db2e53ee7ce65e5882a1d1e017b28f1e3d2b517a0d7ad4596",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-eta/run.log": "0cf683781f2824aa884ed6eaff64025449bb71a7eca810200385f2113b6b07bf",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-eta/cbf_audit.json": "df5b50fd463acd708fa0186daf57e48d1bd2f3fbbc689008daa33f1172180ae3",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-rho/input.prm": "a447c79f03c4ec6c5cccb2c7871737318f93101502d40ff27703c6872b174919",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-rho/run.log": "97f718aeda492dc55655450126cb71dc7c2e5ac9d5259189e023991f68ce496a",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-rho/cbf_audit.json": "8a441980a068d9df6cf3f6243eb12f29034199b41643d06c32ae95b64a573da0",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-rho support/input.prm": "3abfdbdc57eb26f1892ab3c24743475a783497a10202bec3fe8a1bfa8adf5755",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-rho support/run.log": "ddfde9d24d10181cba177ba0a98ece3a6009932a289005ebb301e5670b001cd0",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-rho support/cbf_audit.json": "1fbebec8d84a8fa2a5aef804acf9cd704cce562b560e16f978ef460cd0373df5",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-rho volume/input.prm": "e8b1d7954111632a045db3cd444cf68b0addc9cfa75a6d439afac708585a0c5e",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-rho volume/run.log": "77d6a40b53453fd9960ad99f927fb6f31f4c6c9169d6508c49aebb61aa8167bf",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-rho volume/cbf_audit.json": "9f5b58d112a3136e544d9684fda97f5498f907185376e3619cc246ad69edc026",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-exterior/input.prm": "8f4aa36f964468685cce94fd6a0ff0cd935be8e4c0a230a53eda3b1cf93d8c2e",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-exterior/run.log": "4697629f7df9cdcb8c09921e14d4f3dedc01db0a0858dc8ff7288e7aa609ddc7",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-exterior/cbf_audit.json": "a4f56b33778ac0d0397919d42affda8f8fbeabf5f8af5f63998803db7b3dce5c",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-cell rho/input.prm": "5d23370e8dd03a4c48f9425d6e9030acb81a143e8ebdf1169a30d5af94d61ed6",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-cell rho/run.log": "b613d1d95883b6d366fbd2bb8ac4e24bd372b31d290e625602cf42b25195eeea",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-cell rho/cbf_audit.json": "133f3c3c17fbb87803f98b4d8e8a7aed6e3b2add2707dd04e34a4a0e215eb167",
+    "cases/release-2d-r1-np1-bottom0-s0.1-up0-cell rho/trace-candidates-rank0.csv": "92a9d3b9b22a101026b10e780c07db7a2fb9b447dad71f0df5fbd205451ad343",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-velocity/input.prm": "d44d18ef7019ca5e40e961183dbf58cdd8449797cccec546437c734b97209fba",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-velocity/run.log": "cd690caa056132d99df8283942b57e1f3cfd65c64843bd059fd755ab79d7f2a9",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-velocity/cbf_audit.json": "31232b466059e36aea9cc873e62906ce52584975d92e6842dda63d7c5a4a89bb",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-pressure/input.prm": "48fc6bc1f6c78f2296db101a066e667aaed0bfcd33aba4d8187bdddbf6b24d3a",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-pressure/run.log": "515ffe3392385ef7c6678e3fbb3f916397e8dc88766fe78c77300aecf54696d2",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-pressure/cbf_audit.json": "078f8401226c27ba54411c95b9d061cd5cb832fc41e1c61a44715efc26c2f945",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-pressure shift/input.prm": "b7341bd4503e34c2103d1e7ce2ac43f3cb050497c5fdb8b35d18b86dadcd2133",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-pressure shift/run.log": "93162a38bd410a685d2fba1f51431f479b9cdfc56bab8fbf59621851336b7ec4",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-pressure shift/cbf_audit.json": "04b75694826787721d98bbdc1dc5c2cc3c99c6e5159ade42defef8a601e2eaf7",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-eta/input.prm": "a2e5985e911a6ac8f39b49cdaa6bcd9a12ea462f470accb1c18eb9f06a31039e",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-eta/run.log": "19cdf539a354bbb525cce3e117a18e069003474971f412ff6347a0ede5f62f5e",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-eta/cbf_audit.json": "07b855f961e46e7470cb87a762d3476bab4e961b07b194ee7d6da863dab1e6bf",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-rho/input.prm": "cb782ed5fe8f793a723c0a9e7680c9983446517d29f89b9dfd489adbbf5d8cf4",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-rho/run.log": "f4fec776e2dcb96db128d04226fac9581cacb59b2673216a3ebb34beaa5b5610",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-rho/cbf_audit.json": "bd0e3b7d9df28c6b8f9d99632e66100037c8982d70e157bdf914f51b70e8191a",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-rho support/input.prm": "58a6ca8794d43dc62cf3b335641b2055acc0bf2b067a67a23eca616148ad529a",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-rho support/run.log": "d3f6eddc57e49a848bada586eb47177d889ee6d8c93a507b7bea6b2551b67d05",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-rho support/cbf_audit.json": "cd69d42f529ff7737743a0b4461ba3b9653b9469ed50c3e39f75d85295a10149",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-rho volume/input.prm": "35665cdf9d9c0a13bc2fb4bf3f592b331330a1ccc742bc6d1807fcff11e949de",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-rho volume/run.log": "0f4b569db985dffbfbb5682622c0821ead6042d18ae591c7f94043b5e79addb2",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-rho volume/cbf_audit.json": "a59150fda6c9846b4509956533d6dfc189d81babb6bb1e3383eafd6c4d06b2b0",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-exterior/input.prm": "a3bb7d5ba8c0f83544e3b9fa306b08fe02c9089d222ecce98b948831b3801fb6",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-exterior/run.log": "79c4d29ee14a3a7bdd3e4dc6650c03966e26b820f6f3d76d9539fb797580f01b",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-exterior/cbf_audit.json": "2a401518925458613a68335c28c33c45e18f2093abdaf40ae129e0b28bf940ce",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-cell rho/input.prm": "7984663728ff9ae16b934c10d56bafe6838a9d6a12f7f352eec147272e11998a",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-cell rho/run.log": "a96a0372c024b7b4f8bbd225ead15ef9681af575f3bab283ddf93ae192fa26e6",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-cell rho/cbf_audit.json": "344e042fc21c0827e7fd2fe1a462b6fd98777bd23a358f695f6dc275252a59c2",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up0-cell rho/trace-candidates-rank0.csv": "85e507709c9505c6cc47d01e602dbf5e0c418de9a9922d784c99a741a8d5f079",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-velocity/input.prm": "a58016d8e37d8765b3164a1d917b991001296ded95b5f1917886c3968280aaf3",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-velocity/run.log": "d18440d47b4a8c346a2eeeef49b29ef122fd9a040689bb5e8a4c28861bf2ec7b",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-velocity/cbf_audit.json": "a9024b474460fa191bfec0e23025e949bdc277f20b746a6eb98e14721bf75755",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-pressure/input.prm": "b37e4eb25a0a2d9329bbfe55280db9142091d67dee4025bcf9c3df0faa32cc4a",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-pressure/run.log": "3db587b735267376b2a8e4d4f87d621024e7ae4b055ac7020573bfb73d65b319",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-pressure/cbf_audit.json": "c367189a978354d47ad7840f291676451ab53625ddde3288da39555adeadb4dd",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-pressure shift/input.prm": "724cf8a383b247f3452000222586705232e61db9a3190ef813dcf3dd0aca7f2d",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-pressure shift/run.log": "5bb29ae0766063be9a699f4697044f05c3402aa4fd35a73849dc3c9d0f9e3cc5",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-pressure shift/cbf_audit.json": "833830c9ee00df630e91ef56d7d5d0915a39436aad362805b7b8b726c691100b",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-eta/input.prm": "008ba6dc72d72b05389df7234caf7a9b582822c55d42b8d6c5cc6fa237fd03cf",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-eta/run.log": "6b9d53e289b2274fc166f1980f5f6720af4258665679ee77babe92d6b0e48cf4",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-eta/cbf_audit.json": "dd8b76ed4158a481869f7c170df518913c4fa73577b00abe4d37c3bb7a502966",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-rho/input.prm": "e06ef109794f710fba86ac1336b13a0816bf409bbca713b130dc1dfa8aed8726",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-rho/run.log": "d2e2f4a63a9569f5d2d0d4e603ad18cec730f854a53a29ab1104940c82521e97",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-rho/cbf_audit.json": "0a4a48d4f92aedac0f4e95caa773bfb4b1ac08ae5107e1693db30c832370af09",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-rho support/input.prm": "76b0f48823489a663de3a6d9eb7282c789a7bf9c929c10afcdabbebfb2773469",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-rho support/run.log": "e161c60c1861fa371a6062b3f027b5b5f15630500dc2bbd0912a6beeee09e092",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-rho support/cbf_audit.json": "b022c446fdc9cf7c497a81574d9d1bd265a1f215ac246480b504bfd5bea720fe",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-rho volume/input.prm": "587237f7f8a6072125fa413d39f4dc4d896a4355aa2ba3dd992a1e914f5697b3",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-rho volume/run.log": "485bf460eb250c55d940b7be18ad2d0d74ee7e1a0bede145e4b33ba0f8098466",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-rho volume/cbf_audit.json": "8fea90141d995f368dec6c36bdc4629caf294fb8e39e15c7e0ce3361e8c93d52",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-exterior/input.prm": "0b705cabb9085b1b20ac383be42a0421ea4c42bd28456ff7519486a12c6dca7b",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-exterior/run.log": "6e6324fe8c6122d56de51faf7b1afe1ae12f12317c9e4cdee91f078056dac4f5",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-exterior/cbf_audit.json": "c2b622bf6c65cd5b98cbffbaf6b2be996681cb4583cf5272ec78d938692f5bd6",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-cell rho/input.prm": "445d380af712c40082e92e799bc741aacea1028c38ea898639e1a52905382c69",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-cell rho/run.log": "d8e490d35698ffd1f78838a2f59aea22e8d6faf963b3acb8fef111662988de81",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-cell rho/cbf_audit.json": "3e2f275f22a3f98b84ff58b9b1ed01d01e0d9fa3def95d611034d56e93968fb5",
+    "cases/release-2d-r2-np1-bottom1-s10-up0-cell rho/trace-candidates-rank0.csv": "bb7ce5b47eff58dd22a099610f01515698583716b6ca083bf9e2e5251aaff57a",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-velocity/input.prm": "2212c82906256ebfd0b53bea1d5d00788093586f421fbc8aea071f312ab079f0",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-velocity/run.log": "9a28918d041428060f8792e4248262ebadb4b186da601b1bacadc91e9ee17e25",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-velocity/cbf_audit.json": "df86f3d8f418f6aaf1f5855ab216392890509353f56f17457846d7a61400ee84",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-pressure/input.prm": "63720047e4fae7428ae1b2e1e49350e4f4188d395797beb501ec5dfa5bc4183b",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-pressure/run.log": "61f174db3e8777b83eaa9e70746d484e785b165cb744126f23eabc7125243a27",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-pressure/cbf_audit.json": "a9750727c29eb984f0942b675ba547b6fdbc47e1222115ade41e58442443b483",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-pressure shift/input.prm": "1d83d20d4ae60706d178cd8c85b3a2cb5c32d74c296154ab8048ecb7cfe9679e",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-pressure shift/run.log": "2caf2166e31875a0402eca11e4a2fcb372f8eade343e851946781ca05842233e",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-pressure shift/cbf_audit.json": "a0f1d57a6062c9f42795dfa77fb4aaff8e2fe3a91a783141c5927fddac6870c6",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-eta/input.prm": "daefa3a3512e4e1cef7865fd6453f89f144f9673f762da38fd37274841a62e11",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-eta/run.log": "8fde7bfd11ebfc573a5fd188660c4b65df90c20cee32b6359f449c0b9d0ec3cb",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-eta/cbf_audit.json": "7be99cae17960c166f0f474d2996c24d313dee34c8c36cc6774ca3e060b54373",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-rho/input.prm": "7439773613439300afff99d7506927b3543d43957e7c51e6359415818ec4359d",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-rho/run.log": "baf0bd8e066e2e59cb4bea43151c479c37ef2b5edf92848b9ab9767d569c362a",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-rho/cbf_audit.json": "5faeaa5f029fdcaaf0dfea44033348e100fe55f185c6a672b5510bd803a2da91",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-rho support/input.prm": "3f9bb92a21d829f2f9f1e3553c71484ed32ced4c115dad1c4aa76a6361d68018",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-rho support/run.log": "52e3480457a4bfe8e5e8b5f9012dc4d700c80912bcc1809208b385071b40085c",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-rho support/cbf_audit.json": "cb6e50687fa7df1f1a3f840f6263be28e67833d4919df1fe88ff066b37cdb4ff",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-rho volume/input.prm": "5d1a9c0180e42b3640d86f5bfb563eecc13bc95a1c687e6b2a1adc845990ee45",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-rho volume/run.log": "5cf3a1404aab3b0d8dad953f44e3c021bb41d76ae54b878cff238434a296e791",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-rho volume/cbf_audit.json": "5cf5494ccc4bb90048a37637d01b137c0406533e7039891f2b492c0771fa0c04",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-exterior/input.prm": "981341a48032018e27479c61b8649d23b165f90fb56698b8a170435dadcb588b",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-exterior/run.log": "64ba9c8db59ec6cdf8a4cd64b6e30d07e818ff0931db73aecf2fae9fae9be121",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-exterior/cbf_audit.json": "7e86add3cb906f2791b172727010bf2a425be2e051f459e09c6e93bc3809b180",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-cell rho/input.prm": "280f7f22660559b15da4841fd21eb84f9d103a98142d29f146a7aea492ee01df",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-cell rho/run.log": "7b579c834e6104cdd57aab403af6d3717ac341401e4602b347fdd62c95b55a9f",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-cell rho/cbf_audit.json": "c0db9ed338a6fef195a0352690e49b23212a49ca64f423bc033e48391ac671e1",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-cell rho/trace-candidates-rank0.csv": "7f801f97b5d5458068418ee92809404f626caff49fede528ce0ce3a5345b17c2",
+    "cases/release-2d-r2-np2-bottom0-s2.3-up0-cell rho/trace-candidates-rank1.csv": "1590c1a4e2c61e15ad5635af6323bef1d4eaf894028952de3085f47b2fab7f14",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-velocity/input.prm": "4d939e87d66f44c755648647c26aa211f655b968f333b0492f2dc108f12f53d9",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-velocity/run.log": "e357f7121e3ef31cdd935387565c1bb7e50e4661012b3de8fd78dfa772aaa601",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-velocity/cbf_audit.json": "29df5595b0ed7685e35ae087a851c6dd2a262a5d5334b371011867702f5e307f",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-pressure/input.prm": "080f8d0370748d1f946ba4dd48a40641cc796cfdd199c3deab508eae99f9f5de",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-pressure/run.log": "379ebad2ca288fe00cc1f138bbe04ba69200438e0437ec922455a16e1312df90",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-pressure/cbf_audit.json": "01be15c63092bd6147d54fcc76a9454df4d3ff54164f564405c0a4f7ecfc9363",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-pressure shift/input.prm": "fd56485562aaa80732e4d1e9860affb5a8eaaca23cf675f9b7e6b7a31ee72b71",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-pressure shift/run.log": "5ad1be4d779d40f7e9002c5ad53e44fa637a14ac3197cc350982741ea365ebcd",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-pressure shift/cbf_audit.json": "e3af237ad8f757ecd3decea2182ebff0fe63b6f46e7cb40c9bc35cd51db8284c",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-eta/input.prm": "ff354737258583caa5a4072cc9fa07896bd0663209ada6dc3413d2d30123c132",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-eta/run.log": "4e162a50590de42197832a2807d1ec44ff10de3da915ea86e7994db121df3e65",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-eta/cbf_audit.json": "8a79313db7e6e7082dda95a9de05cbc0085410d00dc275306d54a5ccd13a622a",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-rho/input.prm": "d23a59e8bcd815af4c765f6120b96a11a565b672093149f2c7203cc619908a5d",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-rho/run.log": "d46e8bdc9be891b24ad122a7dd835c5f7433991698dc1780460c16e922997fc5",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-rho/cbf_audit.json": "3f2cec5397cc6c07e4832a05fe921027273a0f1f1ab4cc90f22eba4bef864586",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-rho support/input.prm": "fe53f58a402957a748121f40dc4f5fb4aa890bdf98ad7da9766cfea296ed6e9c",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-rho support/run.log": "3725e36722de14d0c8de23c8ea7eb49a6fbb75181f7bfaf92376ab45f47df0d5",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-rho support/cbf_audit.json": "0464976f85a67be7d3b917ea062a02086320db8639167b14585d0a174837e018",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-rho volume/input.prm": "148c3de98e044b5ae78661558d97e88ea75cecfeb06b1cfdd3c477f2825a6c41",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-rho volume/run.log": "1f35393cdd8fca49c95c6b86d2349143cab4256b92682e871bf0517c3b7db7a5",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-rho volume/cbf_audit.json": "9aef3718fab196d00023ed978f3c89704e6d45448e37a6006481c8bd372c0b43",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-exterior/input.prm": "c060c6a0f6188c4902fa5797c5f4f8b9cb3f1d06ba859263d22ed474e2a334c6",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-exterior/run.log": "7185de6f0e6dd3292b476cb33ec3d9db1b9191d3f56f48144c7150accd47d9c2",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-exterior/cbf_audit.json": "77fcd0cfcfa81dce518828fb7580e0bf48ca32c2fe962fcef2e88df8d2b5dab0",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-cell rho/input.prm": "6e067685082fdec9d10ee679f5dce96dcc5502190921799fde2db63053cf50ea",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-cell rho/run.log": "969fe622eed5217bc9b9cb63871e0bdfa84cdc7bfc5a9f3352f9d562a94125e5",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-cell rho/cbf_audit.json": "16bf789a3a4401bc35da6870f5dd6de5d40ebf41e14c0ad5b04aad1f440bd00b",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-cell rho/trace-candidates-rank0.csv": "5120a4fa6bd21cd2d0b3f0a7e4b1e57feb0ee414e1ab31b8e673efc38cf08c95",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up0-cell rho/trace-candidates-rank1.csv": "7f801f97b5d5458068418ee92809404f626caff49fede528ce0ce3a5345b17c2",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-velocity/input.prm": "92b073133f2b6b00765193b84ba07be790b10acd55049453c81172d80a25166e",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-velocity/run.log": "e38ef0df7fb70ac9d9b60e0ae1294f3a32237bf02f7dbc93ce3329895b386f29",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-velocity/cbf_audit.json": "e328d732029066e4d2f580a4526c637b29b477b5da3460a78a54c2e4c11e1695",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-pressure/input.prm": "3efd8444bd6ebbbb4c3087bb9dbb7a45b92242ea949dd1e0f02b1fceacce3fac",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-pressure/run.log": "82dd1e8002b982e4afc33e6b1bfe156ba7e7b1048e3b90c20591544b6e8ec713",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-pressure/cbf_audit.json": "d7eb54533452b7f9abe9fa7d9174872cd993f79be562a5e2eebf6985cb56e3f2",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-pressure shift/input.prm": "c63debdb26489e57c2720204e6bed96201828c46b4bf9aeb8d0936b7e4e316f5",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-pressure shift/run.log": "305d01f3e24df05bcd9a1213817f1bc74fe4c693162c3ad4714bdddc20626d6d",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-pressure shift/cbf_audit.json": "fa0eaa977919b98fe0e9b3fc58af69b99713e3dfddb6c77bf6da06e1d6e4b8bb",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-eta/input.prm": "6a0d32c64e7a8b8557d777601eb9d4419cdcf6dfb1f9c28a3313c0ded3bbae74",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-eta/run.log": "25ab630c1382cdd7ee665fe24820c1fa91b96001f6ea3113ed0ca9ecb445dd3c",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-eta/cbf_audit.json": "e2903a3454d4f4f52c91cd60e90ce6e49235e38569d85b0b7a270629f74a6c1b",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-rho/input.prm": "cd4357306fce373feeb43e3eba7872f1267e586f665ede823599336c7467dafd",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-rho/run.log": "0c5f1f97965288744158978475ba1d17f954eb458c81feeb10ab03142e827ec9",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-rho/cbf_audit.json": "96a48c7babc9828ebc1431e3f2e1c181aa0a56cb674afd1ac6de8168875c5538",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-rho support/input.prm": "8a40e32bda403ccea15c660b52eab43adb388cf8f05da87727dd04f86cedbc1c",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-rho support/run.log": "dcda6da416579ae0f487a0a5bd25312726329d1bb2ca1fe3f664c02def327af4",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-rho support/cbf_audit.json": "85aa8a12e18fac5261b634d89c3901e53e97e9eb00eed3b377c4f2d76a0b0cd5",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-rho volume/input.prm": "46dc0def8b961438ebd1cdce99f49c6bce452da4cda8c592c0fd0b09ee316c2e",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-rho volume/run.log": "f363e6b99288b21275fbd09efc8cd007e38e369b852851baf55fdb7c52c05bdc",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-rho volume/cbf_audit.json": "5263559fbdb4f43163e629a42104a5ae8da75a70bea97250e36c43e0656535e7",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-exterior/input.prm": "f8191126167bcf60d9869aad23ce43703d57d1247b1671c6031b7a1ee216a51f",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-exterior/run.log": "9c140ea00584f4899153d3d259e5f2430823bab355460c107c7adf7c64fcf136",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-exterior/cbf_audit.json": "c1c0d53ea5616aa0eb5a7661d48af2351f0e222c24e8e4570ac9193c9468aa79",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-cell rho/input.prm": "e8c6718e711ef80b08b97c5d88c93f4d1369b490eef062bf2cfce57e6c877946",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-cell rho/run.log": "f9e4424a19008771be6f8b0f2ef401b7505494d9c20e9e5f7cf9d079520af92c",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-cell rho/cbf_audit.json": "56e9a7d273f0c5b3f940c62d77f43850e879ff574293e039191713fe3713303e",
+    "cases/release-3d-r1-np1-bottom0-s2.3-up0-cell rho/trace-candidates-rank0.csv": "dd4386110d0a0748642dc11ebf135d2b8aae5eda10232f793ea4920fe3f8683c",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-velocity/input.prm": "015f91a6276899b35aeb52a3f277096335ce95f757bd9baa2837380f0950fbbe",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-velocity/run.log": "893612516008b8df36dcecef5765327e0b8ecb79c6e59c7e4d5b9adac8d919f8",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-velocity/cbf_audit.json": "effb0348f5b3f68df91714c5d91c18ea0172a9a10b2f780af70024b672cc8c42",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-pressure/input.prm": "34e827b63f7a4eeb867a6cd1f958b27cedafa8a578c834a9025716a63a538c44",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-pressure/run.log": "654d826bad9e926c75ef555fa94607d5cf98a4b596edcbc38285e07a293d1bd4",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-pressure/cbf_audit.json": "88f62bdba651958e05d1e3181e3503d3d17352467b5366e2375650992aebe229",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-pressure shift/input.prm": "a1138e998a43e0425d78161a405435cfe46e49429805292e2dfb480b9259fe47",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-pressure shift/run.log": "0cc5ec215ac7d3a20f2a44f5671f19f555f1d3c6847a03599fb1f8993b351abe",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-pressure shift/cbf_audit.json": "a2f49e376bde0742f2c54266df94e46101b604900eba794d46c223c51c2a8c3c",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-eta/input.prm": "59534ca5e64a9ba60052142f8971f8a3688fe08071c31732c57811b41acd1c84",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-eta/run.log": "bfcc19c34bfb7908bc403e7bd624e206af430b1752188880497f23ecbd18be6b",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-eta/cbf_audit.json": "9f80bd05969f9fb4bcfe5151c005ac8e85536e10b7c45b59a643f683faf77ec3",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-rho/input.prm": "b4668bdee72628f56b8156fe31cca84e9ede096a0752ae50efd200fdeb1692a4",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-rho/run.log": "3b04c801d9cd6a97e16c146f58d96733cd8a9001730546987d84a5835f8e7cff",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-rho/cbf_audit.json": "3fe8002f8b3eeface1b480fa2d5896dcde8ad8055661fb8e1ec143e6ac656a64",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-rho support/input.prm": "5345b5d0e928fb22e5dc914d2ee98a69ab3e46a34eceaee535c3c7b8cbabef2e",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-rho support/run.log": "9a1ea2378f4b0ef8e6b701946b090fd5b088bf158a6ed32cad0619a13d7e2625",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-rho support/cbf_audit.json": "7c58184647a7efa58130f698e4373622d27da266232582570228ca6bf7a227a5",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-rho volume/input.prm": "6404c3390b91563d5c5e85ccd3a5ab86a128c5f3fe486f6a4fbf78a6d204c757",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-rho volume/run.log": "d9340abc5cb68f52f539daf308158e4c2767077cc60c567b90e7330c370dc113",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-rho volume/cbf_audit.json": "6b427eb1102b959b6d29c676917e34f8f7f13a76e5b51474096739fab2d0dec5",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-exterior/input.prm": "31633f7a7e73c667a71befb0f3c44f70610bb792b31446725820f40566ff23d8",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-exterior/run.log": "b3aea1ab1856b1951bb2189c5fb31bc381dc908ece357ce906efe1715afa45c8",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-exterior/cbf_audit.json": "ea412b76890cabb8777c141bfbb647ace95ec21560e4905f52034ac341b0e5d0",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-cell rho/input.prm": "63a4b76b552c5162c5390cd784ab9017e84aaecbd6cb3e90d421da38882860ae",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-cell rho/run.log": "bba550908eab5d068bb1d126cf863e23d827cc4bc58f004d5290d96c2c856b4c",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-cell rho/cbf_audit.json": "4e9eac00e97ae387dd708a74c965c2351d790a122e361bee2701b7cfb49e443c",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-cell rho/trace-candidates-rank0.csv": "171a3710cfba26986ab40772f3c5a6c4c3587ed577f1adb6c27127c07f142168",
+    "cases/release-3d-r1-np2-bottom1-s2.3-up0-cell rho/trace-candidates-rank1.csv": "7f801f97b5d5458068418ee92809404f626caff49fede528ce0ce3a5345b17c2",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-velocity/input.prm": "5640818e96fddb3c3740b5c4de29e5fdc7a984d31b1ce2c89def7a591d65fe68",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-velocity/run.log": "ac3df2767a3eb29f890179d998e061c30db22f50f6a02006aacd50052832e625",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-velocity/cbf_audit.json": "64a83a06a17d20a2c19c9cfd30279b6084ae2c72e524204ebfac9073b17f7e50",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-pressure/input.prm": "9f63ab61d21ef3352760c1495cfdc3cbc99395f4dae0cbf709372875ba4716f9",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-pressure/run.log": "30ac4e3e998d48ea2f21dfefce698e2e243ebc335741ca95f229f68aafe9482e",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-pressure/cbf_audit.json": "e96165dbac8f80b43793ec1d1de0547a7958c5e6e01d7056de4ee61c08ae48df",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-pressure shift/input.prm": "8e8e0969ac17bd9d906f9c8de0281b4321965666e5288a7619bec13ffa2351c2",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-pressure shift/run.log": "644a89d0e27ad3f31816b04601e81ec913e7f85745c630f586c8b9da9b4ec5ed",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-pressure shift/cbf_audit.json": "edf8507a94fc5c0b9ef11cacc540d28cdc42f6363ba5e77eb9d1364ff44e99a7",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-eta/input.prm": "3db43ab90222ba80e20e70dba70f78088d46dd679ded30a6d7cf845af2725df2",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-eta/run.log": "21097eb72ba92015c78c11388a378181b4d51260138486e03539fbebd0570ea1",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-eta/cbf_audit.json": "a7d66fb81c8fc707fadcf5178096e39c19a9e9d965fce3d3641c78ab7e7e9fa5",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-rho/input.prm": "c4484191d9557b0a5af0e9e0a009fee2f706a1d09eb44099badb892e4a39550c",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-rho/run.log": "78a17c14795f665784a5e5acf39a8b3765893d99fa3e3dd454419816b57324b0",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-rho/cbf_audit.json": "549ff6329148f9e3b74f209dcbc613f8d92a5c99d8a5e4a19a1167ac99599cf4",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-rho support/input.prm": "cb95e32293ee9a5588af97c825434aab8e77ca86d0c14ebf7a9d1ba8d307204b",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-rho support/run.log": "76be526f72b1242d5935ec08eec40c1c3ab10d6a55a11bea358a1863c459efbb",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-rho support/cbf_audit.json": "1a7f3fdff5dc2ee08b860bc525c18dccd517aaf28fbccec9197bbcd034fe4fd5",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-rho volume/input.prm": "c921f35241c9d5d4c33496c1c1b92a22288fa272ea90c749bec565ec74aab9ec",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-rho volume/run.log": "02ef5b2672fc1e88da7a20fa832539392a5e44d47f7c27dafe07df74b1ccc93e",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-rho volume/cbf_audit.json": "0b781cea4dfdd31dc0e57de865f7b54421c850bc06043cea4ffad6b8f79891b7",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-exterior/input.prm": "fc0c27d1745cc31aabebe7ef8311cc559667aac39a52c97eb582796067fcff58",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-exterior/run.log": "6558ad08e05d87ded147a96fa732468e9ec311ffba6ac5d7b044b43b3cca188b",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-exterior/cbf_audit.json": "b9141fd5109edbc4b9be9fe16d0122aebc716ca163ee5ffaa73dd005eaea8e46",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-cell rho/input.prm": "f2d5eba9de4fb54f54a85dc8eea06bf1b84febb8dfb7f0d650cde8118fd10580",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-cell rho/run.log": "df325fac6cbdabcaded16188b9402a1c17250c53174052baf05ac0092b9d8581",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-cell rho/cbf_audit.json": "b055113236e3134eba9e7dabb3975eabcee8b17fef8a2e46884204401f8fa8df",
+    "cases/release-2d-r2-np1-bottom0-s2.3-up1-cell rho/trace-candidates-rank0.csv": "8fe8a39365eed8b6d38ad6b1d7e69a5276633dd3550f3df8a5359393a9bb1bdc",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-velocity/input.prm": "13060d322e4c87999ead6292e8d1d0a07df6893162a0f9fb4dfa28c4da150308",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-velocity/run.log": "95b514c305aa64d2bac2087c2223d54bb942e8bddc489c207209b0e5f3ab24f0",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-velocity/cbf_audit.json": "4ed3a3b67481d14a381918438959955fa6ed6673181abbd5586a91dba7ceb354",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-pressure/input.prm": "f2922ece954497d765a50f6b90941bd7f9b73419426bc320de9c75f39fa16788",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-pressure/run.log": "49228c974e8fac77016d5588eadf966930ad5cb858b68577a69198c1cf5fa172",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-pressure/cbf_audit.json": "d141bae2ba9aa6ab3de5095a438e066dfd96442e8a4f489294bfbf01c85eb673",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-pressure shift/input.prm": "072fdcd9d073430da2294803e33f93f8711e7df94eec8cf30059c7754f0b119a",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-pressure shift/run.log": "47378829a28fd02051d6df6063d059759b912d80e1eccc821d18fa52220940f8",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-pressure shift/cbf_audit.json": "8e8b51fcd06daabbb79aa58e518901156aff0ae6d1d126948ce1391c8b7e5749",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-eta/input.prm": "754b496a795e8898be37bbb1261e57351e95a36607d35904b65ab42283119200",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-eta/run.log": "2482918b84f4ee7903e31434c116fbf3e0c2b34dabb6b7624c77795de1ad2a41",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-eta/cbf_audit.json": "3d90e34f64d3356956b02cfa2c60f77a87de69e524fdc921ae01842ec7584791",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-rho/input.prm": "d3981f331c4453fe5850194f79380ea33ea7d46d81e6054e9464fe3b0bfae8c7",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-rho/run.log": "45e69487bd6e3ab8bf8ce96a4a6591fcc252ebbfcabda403e79bc465471b2280",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-rho/cbf_audit.json": "66099624b55ae432a5df009ae52eca68d028355669cd346b1cba37dca5be6c02",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-rho support/input.prm": "2f45b7fd5727934a15a759470d2aee3cf89c5c7379bd97966c8e61347d5550d7",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-rho support/run.log": "16940e8f49f20640d034545862aecba7a240018c9333b0192b145e930247af6a",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-rho support/cbf_audit.json": "8e87a9bea85bd1c3a8518203b8d87dae1adcc49e92a2de54d92f79604f3d1753",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-rho volume/input.prm": "7253875164189ae1108d657151719b40379f902806407d396545b0cae8eb348b",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-rho volume/run.log": "5f5d24bfc3162d627af0528e5f88257c09c557cdf0f8f4f0f5454ee4c4e083c5",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-rho volume/cbf_audit.json": "4ae8c52c1e4d618fd8ebd31896136572a4fcbcd32a437e7361da374c79c550df",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-exterior/input.prm": "2ca10fe98f5125538f68ea2127e69dd1c9a52d3b9e8b78cbcc79823e592e9067",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-exterior/run.log": "6d94f1fff434ee788bf73b36bf3db81f564ffd598e69ca7d12eb2b9edaddf56c",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-exterior/cbf_audit.json": "0ac4abcb90b7ca753825e5e3f0db7e644d2b952a11f55139bdd66593d9deb136",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-cell rho/input.prm": "2f4640d8c24b5fcb1984ff5a44330d15b4ba972fa5f6d638b9437392774afc3d",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-cell rho/run.log": "e847e5cbfca4a8bf64c56b5671588a674b6de980208658871a13979b65a34c98",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-cell rho/cbf_audit.json": "44c34246cf6457798063fabda2646a9e0eefe74f826f2fcfc085b537f8a40e37",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-cell rho/trace-candidates-rank0.csv": "56d1d8d2dfdfd02e290b3b2b31e25a8c5fe1ceb9c428ef2e773fc9ba3c5a5cd8",
+    "cases/release-2d-r2-np2-bottom1-s2.3-up1-cell rho/trace-candidates-rank1.csv": "7f801f97b5d5458068418ee92809404f626caff49fede528ce0ce3a5345b17c2"
+  },
+  "cross_build": [
+    {
+      "case": "2d-r1-np1-bottom0-s0.1-up0-velocity",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r1-np1-bottom0-s0.1-up0-pressure",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r1-np1-bottom0-s0.1-up0-pressure shift",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r1-np1-bottom0-s0.1-up0-eta",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r1-np1-bottom0-s0.1-up0-rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r1-np1-bottom0-s0.1-up0-rho support",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r1-np1-bottom0-s0.1-up0-rho volume",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r1-np1-bottom0-s0.1-up0-exterior",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r1-np1-bottom0-s0.1-up0-cell rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up0-velocity",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up0-pressure",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up0-pressure shift",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up0-eta",
+      "max_absolute_difference": 1.0842021724855044e-19
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up0-rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up0-rho support",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up0-rho volume",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up0-exterior",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up0-cell rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom1-s10-up0-velocity",
+      "max_absolute_difference": 2.7755575615628914e-16
+    },
+    {
+      "case": "2d-r2-np1-bottom1-s10-up0-pressure",
+      "max_absolute_difference": 3.469446951953614e-18
+    },
+    {
+      "case": "2d-r2-np1-bottom1-s10-up0-pressure shift",
+      "max_absolute_difference": 3.469446951953614e-18
+    },
+    {
+      "case": "2d-r2-np1-bottom1-s10-up0-eta",
+      "max_absolute_difference": 6.5052130349130266e-18
+    },
+    {
+      "case": "2d-r2-np1-bottom1-s10-up0-rho",
+      "max_absolute_difference": 3.469446951953614e-18
+    },
+    {
+      "case": "2d-r2-np1-bottom1-s10-up0-rho support",
+      "max_absolute_difference": 4.336808689942018e-18
+    },
+    {
+      "case": "2d-r2-np1-bottom1-s10-up0-rho volume",
+      "max_absolute_difference": 3.469446951953614e-18
+    },
+    {
+      "case": "2d-r2-np1-bottom1-s10-up0-exterior",
+      "max_absolute_difference": 6.938893903907228e-18
+    },
+    {
+      "case": "2d-r2-np1-bottom1-s10-up0-cell rho",
+      "max_absolute_difference": 6.938893903907228e-18
+    },
+    {
+      "case": "2d-r2-np2-bottom0-s2.3-up0-velocity",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom0-s2.3-up0-pressure",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom0-s2.3-up0-pressure shift",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom0-s2.3-up0-eta",
+      "max_absolute_difference": 5.421010862427522e-20
+    },
+    {
+      "case": "2d-r2-np2-bottom0-s2.3-up0-rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom0-s2.3-up0-rho support",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom0-s2.3-up0-rho volume",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom0-s2.3-up0-exterior",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom0-s2.3-up0-cell rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up0-velocity",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up0-pressure",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up0-pressure shift",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up0-eta",
+      "max_absolute_difference": 5.421010862427522e-20
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up0-rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up0-rho support",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up0-rho volume",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up0-exterior",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up0-cell rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np1-bottom0-s2.3-up0-velocity",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np1-bottom0-s2.3-up0-pressure",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np1-bottom0-s2.3-up0-pressure shift",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np1-bottom0-s2.3-up0-eta",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np1-bottom0-s2.3-up0-rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np1-bottom0-s2.3-up0-rho support",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np1-bottom0-s2.3-up0-rho volume",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np1-bottom0-s2.3-up0-exterior",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np1-bottom0-s2.3-up0-cell rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np2-bottom1-s2.3-up0-velocity",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np2-bottom1-s2.3-up0-pressure",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np2-bottom1-s2.3-up0-pressure shift",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np2-bottom1-s2.3-up0-eta",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np2-bottom1-s2.3-up0-rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np2-bottom1-s2.3-up0-rho support",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np2-bottom1-s2.3-up0-rho volume",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np2-bottom1-s2.3-up0-exterior",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "3d-r1-np2-bottom1-s2.3-up0-cell rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up1-velocity",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up1-pressure",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up1-pressure shift",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up1-eta",
+      "max_absolute_difference": 1.6263032587282567e-19
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up1-rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up1-rho support",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up1-rho volume",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up1-exterior",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np1-bottom0-s2.3-up1-cell rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up1-velocity",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up1-pressure",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up1-pressure shift",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up1-eta",
+      "max_absolute_difference": 1.6263032587282567e-19
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up1-rho",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up1-rho support",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up1-rho volume",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up1-exterior",
+      "max_absolute_difference": 0.0
+    },
+    {
+      "case": "2d-r2-np2-bottom1-s2.3-up1-cell rho",
+      "max_absolute_difference": 0.0
+    }
+  ],
+  "M3a_source_hashes_verified_unchanged": 49,
+  "production_CBF_enabled": false,
+  "P0_density_trace_gate_passed": false,
+  "next_step_requires_control_space_choice": true
+}

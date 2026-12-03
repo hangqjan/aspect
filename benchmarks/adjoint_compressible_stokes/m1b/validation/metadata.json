@@ -1,0 +1,215 @@
+{
+  "date": "2026-12-02",
+  "branch": "adjoint-compressibility",
+  "source_commit": "f8928cc5b078a45588024a671ec50310389eafaf",
+  "uncommitted_stage": "M1b",
+  "compiler": "Apple clang 21.0.0",
+  "deal_ii": "9.6.0",
+  "mpi": "Open MPI 5.0.7",
+  "build_parallelism": 6,
+  "unit_tests": {
+    "cases": 7,
+    "assertions_per_rank": 702,
+    "dimensions": [
+      2,
+      3
+    ],
+    "ranks": [
+      1,
+      2
+    ],
+    "builds": [
+      "Debug",
+      "Release"
+    ]
+  },
+  "unit_local_fe_fd_comparisons_per_process": 540,
+  "unit_local_fe_fd_maximum_scaled_error": 1.24399e-08,
+  "regression": {
+    "filter": "*adjoint*,*initial-temperature*,*geoid*",
+    "cases_including_new": 24,
+    "assertions": 1287,
+    "builds": [
+      "Debug",
+      "Release"
+    ]
+  },
+  "actual_forward_audit": {
+    "configurations": 16,
+    "comparisons": 480,
+    "maximum_scaled_fd_error": 4.83558e-10,
+    "pressure_scaling": 2.3,
+    "results": [
+      {
+        "build": "debug",
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 1,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 4.03784e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "debug",
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 1,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 3.98417e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "debug",
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 1,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.83558e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "debug",
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 1,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.40048e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "debug",
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 2,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 4.03784e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "debug",
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 2,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 3.98417e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "debug",
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 2,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.83558e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "debug",
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 2,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.40048e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "release",
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 1,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 4.02083e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "release",
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 1,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 3.98417e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "release",
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 1,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.82475e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "release",
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 1,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.41353e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "release",
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 2,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 4.02083e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "release",
+        "dimension": 2,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 2,
+        "comparisons": 20,
+        "maximum_scaled_fd_error": 3.98417e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "release",
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": false,
+        "ranks": 2,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.82475e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      },
+      {
+        "build": "release",
+        "dimension": 3,
+        "compressible_stress_and_implicit_reference": true,
+        "ranks": 2,
+        "comparisons": 40,
+        "maximum_scaled_fd_error": 4.41353e-10,
+        "pressure_scaling": 2.3,
+        "result": "passed"
+      }
+    ]
+  },
+  "code_sha256": {
+    "include/aspect/adjoint/operators/stokes_coefficient_vjp.h": "f1c4b84a7ddda44a698537c136f8cdd21cb18f1e7e9b84a236f94ae44a8fbcb9",
+    "source/adjoint/operators/stokes_coefficient_vjp.cc": "1b04d25f1caf91186d31fcbc952d5280a032acb57a2d990ee67deb92621defd3",
+    "unit_tests/adjoint_stokes_coefficient_vjp.cc": "b6b293ceba0c40d143b5f6b01eb6d56e3543b1d1a4eead69e4d75fee17157c36",
+    "benchmarks/adjoint_compressible_stokes/m1b/forward_assembler_check.cc": "ffeb491271dc5ebf570763f63876dfeacebdcbcd9c0b2505b073c30e7c00dbef",
+    "benchmarks/adjoint_compressible_stokes/m1b/run_forward_check.py": "b4b244835bf78fd82f3e79bfa6f551c56345ac68954b5ce995b189dfca8f6178",
+    "benchmarks/adjoint_compressible_stokes/m1b/box.prm": "1504377e24b4b35a5df6763d4011c6920ddaf26855862e7b715ea6d773ad95a4"
+  },
+  "scope": "Local coefficient and reference-sample residual VJPs only. No compressible production adjoint, reference-profile inversion, global transpose/gauge or reduced-gradient validation.",
+  "fd_csv_rows_including_repeated_mpi_rank_checks": 3240
+}
