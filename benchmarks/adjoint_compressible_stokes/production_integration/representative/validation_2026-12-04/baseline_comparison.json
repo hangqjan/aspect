@@ -1,0 +1,380 @@
+[
+  {
+    "objective": "surface topography",
+    "control": "eta",
+    "differences": {
+      "gradient": 2.0328790734103208e-20,
+      "fd": 0.0,
+      "orders": 1.283417816466681e-13,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 1.4531843076680276e-18,
+      "order_roundoff_bounds": [
+        1.748592924831097e-12,
+        3.3067892890040416e-12
+      ]
+    }
+  },
+  {
+    "objective": "surface topography",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 8.435317233582652e-16,
+      "order_roundoff_bounds": [
+        2.332157426075114e-13,
+        4.619515861257751e-13
+      ]
+    }
+  },
+  {
+    "objective": "surface topography",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 8.420785390505972e-16,
+      "order_roundoff_bounds": [
+        2.318920378853404e-13,
+        4.592293866114775e-13
+      ]
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "control": "eta",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 3.352686258857346e-19,
+      "order_roundoff_bounds": [
+        2.2202619419737613e-13,
+        4.36609936428171e-13
+      ]
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 4.744455170326379e-17,
+      "order_roundoff_bounds": [
+        6.427733706411668e-14,
+        1.2370236468889127e-13
+      ]
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 4.710928307737806e-17,
+      "order_roundoff_bounds": [
+        6.415691916126783e-14,
+        1.2349742085505624e-13
+      ]
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "control": "eta",
+    "differences": {
+      "gradient": 6.776263578034403e-21,
+      "fd": 0.0,
+      "orders": 1.3011813848606835e-13,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 6.149066643047703e-19,
+      "order_roundoff_bounds": [
+        1.4089148096365853e-12,
+        3.0147597538797782e-12
+      ]
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 5.335387443068692e-16,
+      "order_roundoff_bounds": [
+        1.553249331130066e-13,
+        3.0606505412747904e-13
+      ]
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 5.329238376425644e-16,
+      "order_roundoff_bounds": [
+        1.5490803328184913e-13,
+        3.0522050635420055e-13
+      ]
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "control": "eta",
+    "differences": {
+      "gradient": 2.117582368135751e-21,
+      "fd": 0.0,
+      "orders": 8.43769498715119e-15,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 1.0520869505389405e-19,
+      "order_roundoff_bounds": [
+        9.978652463091571e-14,
+        1.935282184577453e-13
+      ]
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 1.538467851153398e-16,
+      "order_roundoff_bounds": [
+        6.523000995938139e-14,
+        1.2622514875910929e-13
+      ]
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 1.5395199381039371e-16,
+      "order_roundoff_bounds": [
+        6.515008607471013e-14,
+        1.2605266374347675e-13
+      ]
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "eta",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 3.1437629910913745e-20,
+      "order_roundoff_bounds": [
+        2.0006108537574304e-13,
+        3.888095090267578e-13
+      ]
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 1.1910531347104787e-16,
+      "order_roundoff_bounds": [
+        4.2511079005032966e-14,
+        7.968977760247369e-14
+      ]
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 1.1913675110095878e-16,
+      "order_roundoff_bounds": [
+        4.2528038289098585e-14,
+        7.972297367709418e-14
+      ]
+    }
+  },
+  {
+    "objective": "full geoid",
+    "control": "eta",
+    "differences": {
+      "gradient": 1.6940658945086007e-21,
+      "fd": 0.0,
+      "orders": 7.327471962526033e-15,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 7.932262368792885e-20,
+      "order_roundoff_bounds": [
+        8.536472562555535e-14,
+        1.6487381680197463e-13
+      ]
+    }
+  },
+  {
+    "objective": "full geoid",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 1.5254183685131884e-16,
+      "order_roundoff_bounds": [
+        6.468661717221931e-14,
+        1.250444912374524e-13
+      ]
+    }
+  },
+  {
+    "objective": "full geoid",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "gradient_roundoff_bound": 1.5262115947500677e-16,
+      "order_roundoff_bounds": [
+        6.461594034114168e-14,
+        1.2489031641941082e-13
+      ]
+    }
+  }
+]

@@ -6,8 +6,9 @@
 [第一批报告](normalization/README.md)。第二批将球壳 native CBF VJP 归入已有
 `ConservativeCBF`，见 [CBF 迁移报告](cbf/README.md)。第三批将 geoid composition 迁入
 `adjoint/operators`，见 [geoid 迁移报告](geoid/README.md)。第四批将 bounded serial transpose
-迁入已有 `StokesAdjointSolver`，见 [backend 迁移报告](backend/README.md)。Control representative
-adapter、workflow/参数及 optimizer 仍为迁移清单；geoid objective 的正式 workflow 接线也尚未完成。
+迁入已有 `StokesAdjointSolver`，见 [backend 迁移报告](backend/README.md)。第五批将已有 partial
+representative viscosity 修正归入 typed P0 control covectors，见 [control 迁移报告](representative/README.md)。
+State capture/context lifetime、workflow/参数及 optimizer 仍为迁移清单；geoid objective 的正式 workflow 接线也尚未完成。
 清理仅涉及经过完整逐文件校验的重复展开数据/assembled tar，见 `CLEANUP_RESULT.json`。
 
 ## 沿用已有模块
@@ -18,7 +19,7 @@ adapter、workflow/参数及 optimizer 仍为迁移清单；geoid objective 的�
 | `NativeCBFPrototype::apply` | 已迁入现有 `ConservativeCBF` / typed `CBFMaterialCovectors` | 球壳 actual writer map、mass inverse、mean、state/direct material paths 已正式化；测试 adapter 仅分发，错误 mutation oracle 保留在 benchmark；未引入新的 curved forward recovery |
 | `Prototype::geoid` | 已提取 `ConventionalGeoidOperator`，复用 harmonics/`DensityGeoidOperator` 与 CBF typed covectors | volume/surface/CMB seed 组合与 face-average-density direct path 已正式化；现有 `GeoidObjective` workflow 接线留待后续；不拿旧 cell-average kernel 冒充 CG1 dual |
 | plugin dense transpose | 已迁入 `StokesAdjointSolver::solve_serial_conservative_transpose` | 显式 bounded serial backend，与 distributed Cartesian backend 分开 admission；保留 raw/augmented diagnostics 和 3500-free-DoF pre-allocation guard；未接默认 workflow |
-| weighted-mass representative correction | 待接现有 control API；当前仍在 benchmark | scalar eta correction 需变为完整 typed control covector后再支持高维 viscosity optimization；本批不开展 generalized representative pullback |
+| weighted-mass representative correction | 已迁入 `ConservativeCBFControls::weighted_representative_viscosity_vjp` | 既有 partial correction 返回完整 cell-coordinate additive/log-viscosity dual；多方向 FD/Taylor 已验收；state capture、通用 optimizer 仍待接线，不开展 generalized representative pullback |
 | `Controlled` 合成材料与 d1/d2 basis | benchmark material/control adapter | 合成 truth、target、方向和扰动留在 benchmark；可复用 control-space sampling 才进入 operators/control API |
 | `Prototype::execute` 的总编排 | `InstantaneousStokesWorkflow` + `Objective::Manager` | 不另建平行 manager；保持 `ScopedSimulatorState` 与 `AssembledStokesLinearization` 的现有职责和 lifetime |
 | `PROTOTYPE_*` environment-only 物理配置 | 现有 `Adjoint` ParameterHandler 参数组 | 显式选择受支持 objective/control/backend；默认行为保持不变；非法组合明确拒绝 |

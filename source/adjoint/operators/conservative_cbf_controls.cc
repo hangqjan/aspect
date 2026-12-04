@@ -6,6 +6,7 @@
 #include <aspect/simulator.h>
 #include <aspect/adiabatic_conditions/function.h>
 #include <cmath>
+#include <aspect/geometry_model/spherical_shell.h>
 namespace aspect
 {
   namespace Adjoint
@@ -123,6 +124,55 @@ namespace aspect
           }
       result.q1_density_dual.compress(VectorOperation::add);
       result.q1_density_riesz=density.riesz(result.q1_density_dual);
+      return result;
+    }
+    template<int dim> WeightedRepresentativeViscosityDuals
+    ConservativeCBFControls<dim>::weighted_representative_viscosity_vjp(
+      const LinearAlgebra::BlockVector &delta,const double mass_sum,const double alpha) const
+    {
+      AssertThrow(dim==3 && Utilities::MPI::n_mpi_processes(this->get_mpi_communicator())==1
+                  && typeid(this->get_geometry_model())==typeid(GeometryModel::SphericalShell<dim>)
+                  && !this->get_parameters().use_bfbt
+                  && this->get_fe().base_element(this->introspection().base_elements.velocities).degree==2
+                  && this->get_fe().base_element(this->introspection().base_elements.pressure).degree==1
+                  && this->get_parameters().material_averaging==MaterialModel::MaterialAveraging::none,
+                  ExcMessage("Weighted representative viscosity correction requires the validated serial native Q2/Q1 shell with unaveraged coefficients and standard (non-BFBT) pressure mass."));
+      AssertThrow(std::isfinite(mass_sum) && mass_sum>0 && std::isfinite(alpha),
+                  ExcMessage("Weighted representative viscosity correction requires finite alpha and positive finite pressure-mass pairing."));
+      const auto &intro=this->introspection();
+      const auto &partition=intro.index_sets.system_partitioning;
+      AssertThrow(delta.n_blocks()==partition.size(),ExcMessage("Representative delta needs the owned full-system physical layout."));
+      for(unsigned int b=0;b<partition.size();++b)
+        {
+          AssertThrow(!delta.block(b).has_ghost_elements() && delta.block(b).locally_owned_elements()==partition[b],
+                      ExcMessage("Representative delta needs the owned full-system physical layout."));
+          for(const auto i:partition[b])AssertThrow(std::isfinite(delta.block(b)[i]),ExcMessage("Representative delta must be finite."));
+        }
+      const auto view=StokesAdjointSolver<dim>(const_cast<Simulator<dim>&>(this->get_simulator())).assembled_linearization();
+      WeightedRepresentativeViscosityDuals result;
+      result.additive_viscosity.reinit(this->get_triangulation().n_active_cells());
+      result.log_viscosity.reinit(this->get_triangulation().n_active_cells());
+      FEValues<dim> values(this->get_mapping(),this->get_fe(),intro.quadratures.velocities,
+                           update_values|update_gradients|update_quadrature_points|update_JxW_values);
+      std::vector<double> pressure(values.n_quadrature_points);
+      for(const auto &cell:this->get_dof_handler().active_cell_iterators())if(cell->is_locally_owned())
+        {
+          values.reinit(cell);
+          values[intro.extractors.pressure].get_function_values(delta,pressure);
+          MaterialModel::MaterialModelInputs<dim> in(values,cell,intro,this->get_current_linearization_point());
+          MaterialModel::MaterialModelOutputs<dim> out(values.n_quadrature_points,intro.n_compositional_fields);
+          this->get_material_model().evaluate(in,out);
+          const auto e=cell->active_cell_index();
+          for(unsigned int q=0;q<values.n_quadrature_points;++q)
+            {
+              AssertThrow(std::isfinite(out.viscosities[q]) && out.viscosities[q]>0,
+                          ExcMessage("Representative viscosity correction requires positive finite eta."));
+              const double term=alpha*view.pressure_scaling*pressure[q]*values.JxW(q)/(mass_sum*out.viscosities[q]*out.viscosities[q]);
+              AssertThrow(std::isfinite(term),ExcMessage("Nonfinite representative viscosity covector."));
+              result.additive_viscosity[e]+=term;
+              result.log_viscosity[e]+=out.viscosities[q]*term;
+            }
+        }
       return result;
     }
 #define INSTANTIATE(dim) template class ConservativeCBFControls<dim>;

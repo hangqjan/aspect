@@ -1,0 +1,462 @@
+[
+  {
+    "objective": "mixed topography",
+    "changes": {
+      "initial_pressure": 0.1
+    },
+    "objective_difference": -1.0452528301230224e-08,
+    "gradient_differences": {
+      "eta": -9.693203527836312e-09,
+      "rho": -2.8318143330263723e-08,
+      "mixed": -3.8011346858296546e-08
+    },
+    "base": {
+      "objective": 0.04468973035854232,
+      "eta": 2.1635104876801547e-05,
+      "log_eta": 2.3280580234607226e-05,
+      "rho": -0.01877222570350108,
+      "rho2": 7.476784507318178e-09,
+      "mixed": -0.01875059059862428,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.9104564697836495e-15,
+      "transpose_raw_true": 2.150118027734666e-08,
+      "rhs_compatibility": -2.4058543099045315e-07,
+      "gauge_multiplier": -2.405854311299316e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0121-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.04468971990601402,
+      "eta": 2.162541167327371e-05,
+      "log_eta": 2.326956259585664e-05,
+      "rho": -0.01877225402164441,
+      "rho2": 7.476034471697065e-09,
+      "mixed": -0.018750628609971138,
+      "primal_estimated": 1.7129252437845146e-13,
+      "primal_tolerance": 3.0457616150253626e-13,
+      "primal_pre_true": 1.712953167067369e-13,
+      "primal_post_true": 0.00010294210037069368,
+      "transpose_augmented_true": 1.6244704740883098e-15,
+      "transpose_raw_true": 2.1469495027997742e-08,
+      "rhs_compatibility": -2.4023089193435376e-07,
+      "gauge_multiplier": -2.4023089205598515e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0122-sensitivity"
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "changes": {
+      "initial_pressure": -0.1
+    },
+    "objective_difference": 1.0467943109548905e-08,
+    "gradient_differences": {
+      "eta": 9.693598207046144e-09,
+      "rho": 2.8319111423924515e-08,
+      "mixed": 3.8012709632773145e-08
+    },
+    "base": {
+      "objective": 0.04468973035854232,
+      "eta": 2.1635104876801547e-05,
+      "log_eta": 2.3280580234607226e-05,
+      "rho": -0.01877222570350108,
+      "rho2": 7.476784507318178e-09,
+      "mixed": -0.01875059059862428,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.9104564697836495e-15,
+      "transpose_raw_true": 2.150118027734666e-08,
+      "rhs_compatibility": -2.4058543099045315e-07,
+      "gauge_multiplier": -2.405854311299316e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0121-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.04468974082648543,
+      "eta": 2.1644798475008593e-05,
+      "log_eta": 2.329159826771628e-05,
+      "rho": -0.018772197384389656,
+      "rho2": 7.477534695323126e-09,
+      "mixed": -0.018750552585914647,
+      "primal_estimated": 1.7133688850536735e-13,
+      "primal_tolerance": 3.0457185260800646e-13,
+      "primal_pre_true": 1.7134506757896355e-13,
+      "primal_post_true": 0.00011326379391471399,
+      "transpose_augmented_true": 1.7596709362095767e-15,
+      "transpose_raw_true": 2.1532865527334425e-08,
+      "rhs_compatibility": -2.4093997014196233e-07,
+      "gauge_multiplier": -2.4093996977346187e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0123-sensitivity"
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "changes": {
+      "tolerance": "1e-10"
+    },
+    "objective_difference": -8.069586665548911e-13,
+    "gradient_differences": {
+      "eta": 3.1744737928282064e-12,
+      "rho": -2.801401471907994e-12,
+      "mixed": 3.730731001905241e-13
+    },
+    "base": {
+      "objective": 0.04468973035854232,
+      "eta": 2.1635104876801547e-05,
+      "log_eta": 2.3280580234607226e-05,
+      "rho": -0.01877222570350108,
+      "rho2": 7.476784507318178e-09,
+      "mixed": -0.01875059059862428,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.9104564697836495e-15,
+      "transpose_raw_true": 2.150118027734666e-08,
+      "rhs_compatibility": -2.4058543099045315e-07,
+      "gauge_multiplier": -2.405854311299316e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0121-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.04468973035773536,
+      "eta": 2.163510805127534e-05,
+      "log_eta": 2.3280583507239665e-05,
+      "rho": -0.018772225706302482,
+      "rho2": 7.456755732116604e-09,
+      "mixed": -0.018750590598251207,
+      "primal_estimated": 1.2660086047710987e-11,
+      "primal_tolerance": 3.04574007019167e-11,
+      "primal_pre_true": 1.26600857312874e-11,
+      "primal_post_true": 0.00010810294747252614,
+      "transpose_augmented_true": 1.7850729603010257e-15,
+      "transpose_raw_true": 2.1501180519160466e-08,
+      "rhs_compatibility": -2.4058543394642196e-07,
+      "gauge_multiplier": -2.405854336932217e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0124-sensitivity"
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "changes": {
+      "pressure_scale": 0.7
+    },
+    "objective_difference": -1.5384221674352716e-13,
+    "gradient_differences": {
+      "eta": 3.887357287197385e-13,
+      "rho": 1.0468709232824835e-13,
+      "mixed": 4.93424745506843e-13
+    },
+    "base": {
+      "objective": 0.04468973035854232,
+      "eta": 2.1635104876801547e-05,
+      "log_eta": 2.3280580234607226e-05,
+      "rho": -0.01877222570350108,
+      "rho2": 7.476784507318178e-09,
+      "mixed": -0.01875059059862428,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.9104564697836495e-15,
+      "transpose_raw_true": 2.150118027734666e-08,
+      "rhs_compatibility": -2.4058543099045315e-07,
+      "gauge_multiplier": -2.405854311299316e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0121-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.044689730358388476,
+      "eta": 2.1635105265537276e-05,
+      "log_eta": 2.3280580631578944e-05,
+      "rho": -0.018772225703396393,
+      "rho2": 7.47705011277422e-09,
+      "mixed": -0.018750590598130855,
+      "primal_estimated": 2.5431685937775975e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 2.5431693036604666e-13,
+      "primal_post_true": 0.000108102947148033,
+      "transpose_augmented_true": 2.520168293624797e-15,
+      "transpose_raw_true": 6.543837478315512e-09,
+      "rhs_compatibility": -7.322165287634852e-08,
+      "gauge_multiplier": -7.32216527557822e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0125-sensitivity"
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "changes": {
+      "pressure_scale": 7.1
+    },
+    "objective_difference": -1.6201623376232988e-13,
+    "gradient_differences": {
+      "eta": 7.685892937717154e-14,
+      "rho": 3.121808367367862e-14,
+      "mixed": 1.0807674200030704e-13
+    },
+    "base": {
+      "objective": 0.04468973035854232,
+      "eta": 2.1635104876801547e-05,
+      "log_eta": 2.3280580234607226e-05,
+      "rho": -0.01877222570350108,
+      "rho2": 7.476784507318178e-09,
+      "mixed": -0.01875059059862428,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.9104564697836495e-15,
+      "transpose_raw_true": 2.150118027734666e-08,
+      "rhs_compatibility": -2.4058543099045315e-07,
+      "gauge_multiplier": -2.405854311299316e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0121-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.0446897303583803,
+      "eta": 2.1635104953660477e-05,
+      "log_eta": 2.3280580313042195e-05,
+      "rho": -0.018772225703469862,
+      "rho2": 7.476846662560425e-09,
+      "mixed": -0.018750590598516203,
+      "primal_estimated": 2.4042571689186575e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 2.4040374472514124e-13,
+      "primal_post_true": 0.00010810294715504255,
+      "transpose_augmented_true": 1.9155530174039794e-15,
+      "transpose_raw_true": 6.637320863001494e-08,
+      "rhs_compatibility": -7.426767654507282e-07,
+      "gauge_multiplier": -7.426767650592714e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0126-sensitivity"
+    }
+  },
+  {
+    "objective": "full geoid",
+    "changes": {
+      "initial_pressure": 0.1
+    },
+    "objective_difference": -2.6729598491190276e-09,
+    "gradient_differences": {
+      "eta": -7.658040160611199e-10,
+      "rho": 4.273168889134399e-08,
+      "mixed": 4.196588487478947e-08
+    },
+    "base": {
+      "objective": 0.0034096171973100244,
+      "eta": 2.7909167068984877e-06,
+      "log_eta": 1.8782237901645054e-06,
+      "rho": 0.005367088746890707,
+      "rho2": 0.0021210206980043075,
+      "mixed": 0.005369879663597606,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.3854188861197012e-15,
+      "transpose_raw_true": 5.494358071357636e-09,
+      "rhs_compatibility": -6.147860190375276e-08,
+      "gauge_multiplier": -6.14786021402216e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0127-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.0034096145243501753,
+      "eta": 2.7901509028824266e-06,
+      "log_eta": 1.8774889397410922e-06,
+      "rho": 0.0053671314785795985,
+      "rho2": 0.00212104774261152,
+      "mixed": 0.005369921629482481,
+      "primal_estimated": 1.7129252437845146e-13,
+      "primal_tolerance": 3.0457616150253626e-13,
+      "primal_pre_true": 1.712953167067369e-13,
+      "primal_post_true": 0.00010294210037069368,
+      "transpose_augmented_true": 1.3289203625013896e-15,
+      "transpose_raw_true": 5.494264148435178e-09,
+      "rhs_compatibility": -6.147755106725161e-08,
+      "gauge_multiplier": -6.147755100184669e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0128-sensitivity"
+    }
+  },
+  {
+    "objective": "full geoid",
+    "changes": {
+      "initial_pressure": -0.1
+    },
+    "objective_difference": 2.673005481453744e-09,
+    "gradient_differences": {
+      "eta": 7.65813227705781e-10,
+      "rho": -4.273170164156154e-08,
+      "mixed": -4.196588841362536e-08
+    },
+    "base": {
+      "objective": 0.0034096171973100244,
+      "eta": 2.7909167068984877e-06,
+      "log_eta": 1.8782237901645054e-06,
+      "rho": 0.005367088746890707,
+      "rho2": 0.0021210206980043075,
+      "mixed": 0.005369879663597606,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.3854188861197012e-15,
+      "transpose_raw_true": 5.494358071357636e-09,
+      "rhs_compatibility": -6.147860190375276e-08,
+      "gauge_multiplier": -6.14786021402216e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0127-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.003409619870315506,
+      "eta": 2.7916825201261935e-06,
+      "log_eta": 1.8789586498424348e-06,
+      "rho": 0.005367046015189066,
+      "rho2": 0.0021209936533971335,
+      "mixed": 0.005369837697709192,
+      "primal_estimated": 1.7133688850536735e-13,
+      "primal_tolerance": 3.0457185260800646e-13,
+      "primal_pre_true": 1.7134506757896355e-13,
+      "primal_post_true": 0.00011326379391471399,
+      "transpose_augmented_true": 1.6181997724403122e-15,
+      "transpose_raw_true": 5.494451989051967e-09,
+      "rhs_compatibility": -6.147965286862345e-08,
+      "gauge_multiplier": -6.147965317278162e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0129-sensitivity"
+    }
+  },
+  {
+    "objective": "full geoid",
+    "changes": {
+      "tolerance": "1e-10"
+    },
+    "objective_difference": 2.9518592431498902e-12,
+    "gradient_differences": {
+      "eta": -2.542839119233913e-12,
+      "rho": -2.197187744246154e-12,
+      "mixed": -4.740026947336329e-12
+    },
+    "base": {
+      "objective": 0.0034096171973100244,
+      "eta": 2.7909167068984877e-06,
+      "log_eta": 1.8782237901645054e-06,
+      "rho": 0.005367088746890707,
+      "rho2": 0.0021210206980043075,
+      "mixed": 0.005369879663597606,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.3854188861197012e-15,
+      "transpose_raw_true": 5.494358071357636e-09,
+      "rhs_compatibility": -6.147860190375276e-08,
+      "gauge_multiplier": -6.14786021402216e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0127-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.0034096172002618837,
+      "eta": 2.7909141640593685e-06,
+      "log_eta": 1.8782211758065513e-06,
+      "rho": 0.005367088744693519,
+      "rho2": 0.0021210206933829777,
+      "mixed": 0.005369879658857579,
+      "primal_estimated": 1.2660086047710987e-11,
+      "primal_tolerance": 3.04574007019167e-11,
+      "primal_pre_true": 1.26600857312874e-11,
+      "primal_post_true": 0.00010810294747252614,
+      "transpose_augmented_true": 1.5759399915635475e-15,
+      "transpose_raw_true": 5.494358107491668e-09,
+      "rhs_compatibility": -6.14786023131475e-08,
+      "gauge_multiplier": -6.147860250230395e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0130-sensitivity"
+    }
+  },
+  {
+    "objective": "full geoid",
+    "changes": {
+      "pressure_scale": 0.7
+    },
+    "objective_difference": 2.5905709868934146e-13,
+    "gradient_differences": {
+      "eta": -9.450229151398092e-14,
+      "rho": 7.884517691514326e-13,
+      "mixed": 6.93949238350644e-13
+    },
+    "base": {
+      "objective": 0.0034096171973100244,
+      "eta": 2.7909167068984877e-06,
+      "log_eta": 1.8782237901645054e-06,
+      "rho": 0.005367088746890707,
+      "rho2": 0.0021210206980043075,
+      "mixed": 0.005369879663597606,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.3854188861197012e-15,
+      "transpose_raw_true": 5.494358071357636e-09,
+      "rhs_compatibility": -6.147860190375276e-08,
+      "gauge_multiplier": -6.14786021402216e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0127-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.0034096171975690815,
+      "eta": 2.7909166123961962e-06,
+      "log_eta": 1.878223693868505e-06,
+      "rho": 0.005367088747679159,
+      "rho2": 0.0021210206979317293,
+      "mixed": 0.005369879664291555,
+      "primal_estimated": 2.5431685937775975e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 2.5431693036604666e-13,
+      "primal_post_true": 0.000108102947148033,
+      "transpose_augmented_true": 1.420973542297328e-15,
+      "transpose_raw_true": 1.6721959294162627e-09,
+      "rhs_compatibility": -1.8710878868857805e-08,
+      "gauge_multiplier": -1.8710878882943712e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0131-sensitivity"
+    }
+  },
+  {
+    "objective": "full geoid",
+    "changes": {
+      "pressure_scale": 7.1
+    },
+    "objective_difference": 1.541006905414477e-13,
+    "gradient_differences": {
+      "eta": -5.6417218139771016e-15,
+      "rho": 2.277596514166369e-13,
+      "mixed": 2.2211746331102233e-13
+    },
+    "base": {
+      "objective": 0.0034096171973100244,
+      "eta": 2.7909167068984877e-06,
+      "log_eta": 1.8782237901645054e-06,
+      "rho": 0.005367088746890707,
+      "rho2": 0.0021210206980043075,
+      "mixed": 0.005369879663597606,
+      "primal_estimated": 1.7131470084697798e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 1.713108223624255e-13,
+      "primal_post_true": 0.0001081029471424957,
+      "transpose_augmented_true": 1.3854188861197012e-15,
+      "transpose_raw_true": 5.494358071357636e-09,
+      "rhs_compatibility": -6.147860190375276e-08,
+      "gauge_multiplier": -6.14786021402216e-08,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0127-sensitivity-base"
+    },
+    "result": {
+      "objective": 0.003409617197464125,
+      "eta": 2.790916701256766e-06,
+      "log_eta": 1.8782237840305565e-06,
+      "rho": 0.005367088747118467,
+      "rho2": 0.002121020698118531,
+      "mixed": 0.005369879663819723,
+      "primal_estimated": 2.4042571689186575e-13,
+      "primal_tolerance": 3.0457400701916697e-13,
+      "primal_pre_true": 2.4040374472514124e-13,
+      "primal_post_true": 0.00010810294715504255,
+      "transpose_augmented_true": 1.5312660199058854e-15,
+      "transpose_raw_true": 1.6960844491823075e-08,
+      "rhs_compatibility": -1.8978177150630327e-07,
+      "gauge_multiplier": -1.897817711170485e-07,
+      "folder": "/tmp/aspect-integration-p5/e2e-final/0132-sensitivity"
+    }
+  }
+]

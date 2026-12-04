@@ -23,7 +23,19 @@ namespace
   std::string option(const char *name,const std::string &fallback){const auto p=std::getenv(name);return p ? p:fallback;}
   template<int dim> double rho_basis(const Point<dim> &p,unsigned int k)
   {return k==0 ? std::sin(2.3*p[0])*std::cos(3*p[dim-1])+.2*p[0]*p[1]:std::cos(2.1*p[1])*std::sin(2.7*p[dim-1])+.1*p[0]*p[dim-1];}
-  template<int dim> double eta_basis(const Point<dim> &p){return .6*std::sin(3*p[0]+2*p[1])+.3*std::cos(4*p[dim-1]);}
+  template<int dim> double eta_basis(const Point<dim> &p,unsigned int index=numbers::invalid_unsigned_int)
+  {
+    const auto path=option("PROTOTYPE_P0_DIRECTION_FILE","");
+    if(path.empty())return .6*std::sin(3*p[0]+2*p[1])+.3*std::cos(4*p[dim-1]);
+    static const std::map<unsigned int,double> direction=[&]()
+    {
+      std::ifstream input(path);AssertThrow(input.good(),ExcMessage("Cannot read P0 direction fixture."));
+      std::map<unsigned int,double> result;unsigned int i;double v;
+      while(input>>i>>v){AssertThrow(std::isfinite(v) && result.emplace(i,v).second,ExcMessage("Invalid P0 direction fixture."));}
+      AssertThrow(input.eof(),ExcMessage("Malformed P0 direction fixture."));return result;
+    }();
+    AssertThrow(direction.count(index),ExcMessage("P0 direction fixture misses an active cell."));return direction.at(index);
+  }
 
   template<int dim> class Controlled : public aspect::MaterialModel::Simple<dim>
   {
@@ -71,7 +83,7 @@ namespace
                 r1=density->sample(cell,{in.position[q]},g1)[0];r2=density->sample(cell,{in.position[q]},g2)[0];
               }
             const auto &p=in.position[q];const double base=1+.1*p[dim-1]*p[dim-1];
-            const double e=cell.state()==IteratorState::valid ? eta_basis(cell->center()):0;
+            const double e=cell.state()==IteratorState::valid ? eta_basis(cell->center(),cell->active_cell_index()):0;
             out.densities[q]=2+.1*p[0]+.07*p[1]*p[dim-1]+m1*r1+m2*r2+((kind=="rho" || kind=="mixed") ? epsilon*r1:0);
             out.viscosities[q]=kind=="log eta" ? base*std::exp(epsilon*e):base+((kind=="eta" || kind=="mixed") ? epsilon*e:0);
             out.compressibilities[q]=0;
@@ -92,6 +104,8 @@ namespace
         AssertThrow(dim==3 && Utilities::MPI::n_mpi_processes(this->get_mpi_communicator())==1,ExcMessage("First instantaneous prototype is a serial 3D shell."));
         auto &sim=const_cast<aspect::Simulator<dim>&>(this->get_simulator());auto &material=const_cast<Controlled<dim>&>(dynamic_cast<const Controlled<dim>&>(this->get_material_model()));
         AssertThrow(typeid(this->get_material_model())==typeid(Controlled<dim>),ExcMessage("Native shell prototype requires its continuous analytic+CG1 total-density model."));
+        if(option("PROTOTYPE_PHASE","reduced")=="representative fixed")
+          {representative_fixed_checks(sim);return {"Weighted representative","fixed-state material VJP audit"};}
         if(option("PROTOTYPE_PHASE","reduced")=="fixed"){fixed_checks(sim,material);return {"Native compressible VJP","fixed-state checks passed"};}
         auto observation=observe(true);
         double trace_range=0;for(const auto &path:observation.paths)trace_range=std::max(trace_range,path.maximum_total_density_trace_range);
@@ -115,24 +129,27 @@ namespace
         augmented_residual=solve_diagnostics.augmented_true_residual;raw_residual=solve_diagnostics.raw_true_residual;
         compatibility=solve_diagnostics.rhs_compatibility;gauge_multiplier=solve_diagnostics.gauge_multiplier;
         aspect::Adjoint::ConservativeCBFControls<dim> controls(sim);
-        const auto gradient=controls.evaluate(adjoint,observation.paths);
-        double eta=0,log_eta=0;
-        for(const auto &cell:this->get_triangulation().active_cell_iterators())if(cell->is_locally_owned())
-          {const auto i=cell->active_cell_index();eta+=gradient.additive_viscosity_dual[i]*eta_basis(cell->center());log_eta+=gradient.log_viscosity_dual[i]*eta_basis(cell->center());}
-        double representative_eta=0,representative_log_eta=0,representative_defect=0;
+        auto gradient=controls.evaluate(adjoint,observation.paths);
+        double eta=0,log_eta=0,representative_eta=0,representative_log_eta=0,representative_defect=0;
+        aspect::Adjoint::WeightedRepresentativeViscosityDuals representative;
+        representative.additive_viscosity.reinit(this->get_triangulation().n_active_cells());
+        representative.log_viscosity.reinit(this->get_triangulation().n_active_cells());
         if(weighted)
           {
-            auto delta=*material.before_normalization;delta-=*material.initial_denormalized;representative_defect=mean*delta/view.pressure_scaling;
-            const auto &intro=this->introspection();FEValues<dim> values(this->get_mapping(),this->get_fe(),intro.quadratures.velocities,update_values|update_gradients|update_quadrature_points|update_JxW_values);
-            std::vector<double> pressure(values.n_quadrature_points);
-            for(const auto &cell:this->get_dof_handler().active_cell_iterators())if(cell->is_locally_owned())
-              {
-                values.reinit(cell);values[intro.extractors.pressure].get_function_values(delta,pressure);
-                aspect::MaterialModel::MaterialModelInputs<dim> in(values,cell,intro,this->get_current_linearization_point());aspect::MaterialModel::MaterialModelOutputs<dim> out(values.n_quadrature_points,intro.n_compositional_fields);this->get_material_model().evaluate(in,out);
-                for(unsigned int q=0;q<values.n_quadrature_points;++q)
-                  {const double term=gauge_multiplier*view.pressure_scaling*pressure[q]*values.JxW(q)*eta_basis(cell->center())/(mass_sum*out.viscosities[q]*out.viscosities[q]);representative_eta+=term;representative_log_eta+=out.viscosities[q]*term;}
-              }
-            eta+=representative_eta;log_eta+=representative_log_eta;
+            auto delta=*material.before_normalization;delta-=*material.initial_denormalized;
+            representative_defect=mean*delta/view.pressure_scaling;
+            representative=controls.weighted_representative_viscosity_vjp(delta,mass_sum,gauge_multiplier);
+            gradient.additive_viscosity_dual+=representative.additive_viscosity;
+            gradient.log_viscosity_dual+=representative.log_viscosity;
+          }
+        std::ofstream cells(this->get_output_directory()+"p0-viscosity-duals.csv");
+        cells<<std::setprecision(17)<<"cell,additive,log,representative_additive,representative_log,direction\n";
+        for(const auto &cell:this->get_triangulation().active_cell_iterators())if(cell->is_locally_owned())
+          {
+            const auto i=cell->active_cell_index();const double basis=eta_basis(cell->center(),i);
+            eta+=gradient.additive_viscosity_dual[i]*basis;log_eta+=gradient.log_viscosity_dual[i]*basis;
+            representative_eta+=representative.additive_viscosity[i]*basis;representative_log_eta+=representative.log_viscosity[i]*basis;
+            cells<<i<<','<<gradient.additive_viscosity_dual[i]<<','<<gradient.log_viscosity_dual[i]<<','<<representative.additive_viscosity[i]<<','<<representative.log_viscosity[i]<<','<<basis<<'\n';
           }
         const double rho1=gradient.q1_density_dual*material.d1,rho2=gradient.q1_density_dual*material.d2;
         const auto residual=[&](const LA::BlockVector &physical)
@@ -238,11 +255,45 @@ namespace
               {const auto component=fe.system_to_component_index(i).first;const auto p=this->get_mapping().transform_unit_to_real_cell(cell,fe.get_unit_support_points()[i]);if(pressure && component==intro.component_indices.pressure)result(indices[i])=constant ? 1:.3+.2*p[0]-.1*std::sin(2*p[dim-1]);if(!pressure && intro.component_masks.velocities[component])result(indices[i])=(component+1)*std::sin(2*p[0]+p[1])*std::cos(3*p[dim-1])*(p.norm()-.5)*(1-p.norm());}}
         result.compress(VectorOperation::insert);this->get_current_constraints().distribute(result);return result;
       }
+      void representative_fixed_checks(aspect::Simulator<dim> &sim) const
+      {
+        const auto view=aspect::Adjoint::StokesAdjointSolver<dim>(sim).assembled_linearization();
+        auto one=owned(),mass=owned();one=0;mass=0;one.block(1)=1;
+        this->get_system_preconditioner_matrix().block(1,1).vmult(mass.block(1),one.block(1));
+        const double current_sum=mass.block(1)*one.block(1);
+        const double fixed_sum=number("PROTOTYPE_FIXED_MASS_SUM",current_sum),alpha=.7;
+        const auto delta=direction(true);
+        const double functional=-alpha*(mass*delta)/(view.pressure_scaling*fixed_sum);
+        aspect::Adjoint::ConservativeCBFControls<dim> controls(sim);
+        const auto dual=controls.weighted_representative_viscosity_vjp(delta,fixed_sum,alpha);
+        const auto zero=controls.weighted_representative_viscosity_vjp(delta,fixed_sum,0);
+        AssertThrow(zero.additive_viscosity.l2_norm()==0 && zero.log_viscosity.l2_norm()==0,ExcMessage("Zero representative multiplier failed."));
+        unsigned int rejected=0;
+        for(unsigned int i=0;i<3;++i)
+          try
+            {
+              if(i==0)controls.weighted_representative_viscosity_vjp(delta,0,alpha);
+              if(i==1){LA::BlockVector empty;controls.weighted_representative_viscosity_vjp(empty,fixed_sum,alpha);}
+              if(i==2)controls.weighted_representative_viscosity_vjp(delta,fixed_sum,std::numeric_limits<double>::quiet_NaN());
+            }
+          catch(const ExceptionBase &){++rejected;}
+        AssertThrow(rejected==3,ExcMessage("Invalid representative input was admitted."));
+        double additive=0,logarithmic=0;
+        for(const auto &cell:this->get_triangulation().active_cell_iterators())if(cell->is_locally_owned())
+          {
+            const auto e=cell->active_cell_index();const double basis=eta_basis(cell->center(),e);
+            additive+=dual.additive_viscosity[e]*basis;logarithmic+=dual.log_viscosity[e]*basis;
+          }
+        std::ofstream out(this->get_output_directory()+"representative-fixed.json");
+        out<<std::setprecision(17)<<"{\"functional\":"<<functional<<",\"mass_sum\":"<<current_sum
+           <<",\"fixed_mass_sum\":"<<fixed_sum<<",\"additive\":"<<additive<<",\"logarithmic\":"<<logarithmic
+           <<",\"invalid_inputs_rejected\":true,\"zero_multiplier_checked\":true}\n";
+      }
       void fixed_checks(aspect::Simulator<dim> &sim,Controlled<dim> &material) const
       {
         aspect::Adjoint::ScopedSimulatorState<dim> restore(sim);auto &state=const_cast<LA::BlockVector&>(this->get_solution());auto original=owned();original=this->get_solution();auto base=original;auto velocity=direction(false);base+=velocity;state=base;refresh();
         const auto observation=observe(true);auto zero=owned();zero=0;aspect::Adjoint::ConservativeCBFControls<dim> controls(sim);const auto gradient=controls.evaluate(zero,observation.paths);
-        const auto contract_eta=[&](const auto &g,bool logarithmic){double value=0;for(const auto &cell:this->get_triangulation().active_cell_iterators())if(cell->is_locally_owned())value+=(logarithmic ? g.log_viscosity_dual[cell->active_cell_index()]:g.additive_viscosity_dual[cell->active_cell_index()])*eta_basis(cell->center());return value;};
+        const auto contract_eta=[&](const auto &g,bool logarithmic){double value=0;for(const auto &cell:this->get_triangulation().active_cell_iterators())if(cell->is_locally_owned())value+=(logarithmic ? g.log_viscosity_dual[cell->active_cell_index()]:g.additive_viscosity_dual[cell->active_cell_index()])*eta_basis(cell->center(),cell->active_cell_index());return value;};
         const auto pressure=direction(true),constant=direction(true,true);
         std::vector<double> predicted={observation.state*velocity,observation.state*pressure,observation.state*constant,contract_eta(gradient,false),contract_eta(gradient,true),gradient.q1_density_dual*material.d1};
         std::vector<double> finite;

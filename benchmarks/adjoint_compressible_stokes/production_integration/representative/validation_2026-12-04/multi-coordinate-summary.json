@@ -1,0 +1,458 @@
+[
+  {
+    "objective": "surface geoid",
+    "direction": "dense_a",
+    "control": "eta",
+    "gradient": 1.2267163339823127e-06,
+    "fd": 1.22644868670585e-06,
+    "richardson": 1.2266789464407402e-06,
+    "error": 3.738754157252764e-11,
+    "remainders": [
+      3.458858474337616e-08,
+      8.577389804954296e-09,
+      2.137175126119193e-09
+    ],
+    "orders": [
+      2.0116853928635074,
+      2.004833555060646
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "surface geoid",
+    "direction": "dense_a",
+    "control": "log eta",
+    "gradient": 9.970285920990144e-07,
+    "fd": 9.969209438759168e-07,
+    "richardson": 9.969909905498178e-07,
+    "error": 3.760154919660045e-11,
+    "remainders": [
+      1.2995647085025653e-08,
+      3.226988724026256e-09,
+      8.041383425257469e-10
+    ],
+    "orders": [
+      2.0097680291316053,
+      2.0046729101159646
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "surface geoid",
+    "direction": "dense_b",
+    "control": "eta",
+    "gradient": -1.614746198597455e-05,
+    "fd": -1.6149217673766623e-05,
+    "richardson": -1.6147453812097052e-05,
+    "error": 8.173877498923775e-12,
+    "remainders": [
+      2.990342501341844e-08,
+      7.1777226171665065e-09,
+      1.7583799685117457e-09
+    ],
+    "orders": [
+      2.0587126577063777,
+      2.0292793150409736
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "surface geoid",
+    "direction": "dense_b",
+    "control": "log eta",
+    "gradient": -1.6975532899314848e-05,
+    "fd": -1.697634508036113e-05,
+    "richardson": -1.6975526370186244e-05,
+    "error": 6.529128603602937e-12,
+    "remainders": [
+      1.281097004869221e-08,
+      3.068755534629591e-09,
+      7.505225623950339e-10
+    ],
+    "orders": [
+      2.061654094410428,
+      2.0316863731248946
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "surface geoid",
+    "direction": "cell_0",
+    "control": "eta",
+    "gradient": -2.1415895874429855e-06,
+    "fd": -2.1415755354411287e-06,
+    "richardson": -2.141530301890427e-06,
+    "error": 5.928555255835873e-11,
+    "remainders": [
+      1.042380440221008e-10,
+      2.64270992464552e-11
+    ],
+    "orders": [
+      1.9797919354888236
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "surface geoid",
+    "direction": "cell_0",
+    "control": "log eta",
+    "gradient": -2.1426877949525896e-06,
+    "fd": -2.1426564705655238e-06,
+    "richardson": -2.1426284022770894e-06,
+    "error": 5.939267550017933e-11,
+    "remainders": [
+      2.1205653598805624e-12,
+      2.467710954548877e-13
+    ],
+    "orders": [
+      3.1032036250569326
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "surface geoid",
+    "direction": "cell_48",
+    "control": "eta",
+    "gradient": 2.488938068973526e-06,
+    "fd": 2.4889178265683626e-06,
+    "richardson": 2.4888624367899507e-06,
+    "error": 7.563218357524901e-11,
+    "remainders": [
+      8.302051324371721e-11,
+      2.071415675365808e-11
+    ],
+    "orders": [
+      2.002850759622871
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "surface geoid",
+    "direction": "cell_48",
+    "control": "log eta",
+    "gradient": 2.4906017555767596e-06,
+    "fd": 2.4905716523426075e-06,
+    "richardson": 2.4905259357292423e-06,
+    "error": 7.581984751730322e-11,
+    "remainders": [
+      4.097801034250698e-11,
+      1.0343516338526122e-11
+    ],
+    "orders": [
+      1.9861232154349389
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "CMB geoid",
+    "direction": "dense_a",
+    "control": "eta",
+    "gradient": -1.549158438041463e-07,
+    "fd": -1.5490689954725245e-07,
+    "richardson": -1.549135262487548e-07,
+    "error": 2.3175553914971543e-12,
+    "remainders": [
+      6.734104531908291e-10,
+      1.7011151077649e-10,
+      4.2734268795245055e-11
+    ],
+    "orders": [
+      1.9850053501522746,
+      1.9930154233286181
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "CMB geoid",
+    "direction": "dense_a",
+    "control": "log eta",
+    "gradient": -1.4055685556742577e-07,
+    "fd": -1.405414603488156e-07,
+    "richardson": -1.4055451087590978e-07,
+    "error": 2.3446915159836488e-12,
+    "remainders": [
+      6.477738109034325e-10,
+      1.645041775159911e-10,
+      4.14492406785491e-11
+    ],
+    "orders": [
+      1.9773659209659422,
+      1.988706643174064
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "CMB geoid",
+    "direction": "dense_b",
+    "control": "eta",
+    "gradient": 1.4839981434455877e-06,
+    "fd": 1.4841678803697092e-06,
+    "richardson": 1.4839962824197393e-06,
+    "error": 1.861025848349558e-12,
+    "remainders": [
+      2.720829965839989e-09,
+      6.513470873751263e-10,
+      1.5933913173174236e-10
+    ],
+    "orders": [
+      2.062548369065726,
+      2.0313259076364143
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "CMB geoid",
+    "direction": "dense_b",
+    "control": "log eta",
+    "gradient": 1.5866217958030713e-06,
+    "fd": 1.5866437957749724e-06,
+    "richardson": 1.5866200390260894e-06,
+    "error": 1.7567769818573406e-12,
+    "remainders": [
+      1.455190658299458e-09,
+      3.600920348604226e-10,
+      8.955954364761407e-11
+    ],
+    "orders": [
+      2.014770593682711,
+      2.0074466058109754
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "CMB geoid",
+    "direction": "cell_0",
+    "control": "eta",
+    "gradient": -1.6747711849791336e-08,
+    "fd": -1.6749239321878218e-08,
+    "richardson": -1.6750985378880905e-08,
+    "error": 3.2735290895693853e-12,
+    "remainders": [
+      1.0554452747253397e-12,
+      2.823898034535189e-13
+    ],
+    "orders": [
+      1.9020918745381994
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "CMB geoid",
+    "direction": "cell_0",
+    "control": "log eta",
+    "gradient": -1.673966282918468e-08,
+    "fd": -1.67415231851209e-08,
+    "richardson": -1.6742943461054798e-08,
+    "error": 3.280631870117771e-12,
+    "remainders": [
+      1.908236107020252e-12,
+      4.939865546350989e-13
+    ],
+    "orders": [
+      1.949696007706042
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "CMB geoid",
+    "direction": "cell_48",
+    "control": "eta",
+    "gradient": -4.0431968260635565e-07,
+    "fd": -4.043191868981222e-07,
+    "richardson": -4.043166638006505e-07,
+    "error": 3.018805705140254e-12,
+    "remainders": [
+      1.0948674368883361e-11,
+      2.7374041084331507e-12
+    ],
+    "orders": [
+      1.9998758704686783
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "CMB geoid",
+    "direction": "cell_48",
+    "control": "log eta",
+    "gradient": -4.04597899088196e-07,
+    "fd": -4.045963609283776e-07,
+    "richardson": -4.045948729982281e-07,
+    "error": 3.0260899678874977e-12,
+    "remainders": [
+      9.22304526560471e-12,
+      2.3110177940931056e-12
+    ],
+    "orders": [
+      1.9967148103064642
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "full geoid",
+    "direction": "dense_a",
+    "control": "eta",
+    "gradient": 1.2588322236516568e-06,
+    "fd": 1.2585942935202862e-06,
+    "richardson": 1.2587976437042e-06,
+    "error": 3.4579947456718315e-11,
+    "remainders": [
+      3.476588615707398e-08,
+      8.62705405516206e-09,
+      2.1502329273027067e-09
+    ],
+    "orders": [
+      2.0107324625245266,
+      2.004375045157023
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "full geoid",
+    "direction": "dense_a",
+    "control": "log eta",
+    "gradient": 1.0492589533792051e-06,
+    "fd": 1.049170385682488e-06,
+    "richardson": 1.0492241860494272e-06,
+    "error": 3.47673297778935e-11,
+    "remainders": [
+      1.3008891373994437e-08,
+      3.2335456097313648e-09,
+      8.061848715018363e-10
+    ],
+    "orders": [
+      2.0083091547942478,
+      2.0039343443999047
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "full geoid",
+    "direction": "dense_b",
+    "control": "eta",
+    "gradient": -1.4516063098394551e-05,
+    "fd": -1.4517665593012478e-05,
+    "richardson": -1.4516056261854558e-05,
+    "error": 6.836539992631312e-12,
+    "remainders": [
+      2.5981171810301613e-08,
+      6.2237403648636506e-09,
+      1.5230706735922002e-09
+    ],
+    "orders": [
+      2.0616127191693847,
+      2.0307989894418816
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "full geoid",
+    "direction": "dense_b",
+    "control": "log eta",
+    "gradient": -1.5260382207898295e-05,
+    "fd": -1.526118618304156e-05,
+    "richardson": -1.5260376872942877e-05,
+    "error": 5.334955418515204e-12,
+    "remainders": [
+      1.0178445344419875e-08,
+      2.4120347705040495e-09,
+      5.865269970112793e-10
+    ],
+    "orders": [
+      2.0771946114616284,
+      2.039981284333923
+    ],
+    "taylor_required": true,
+    "passed": true
+  },
+  {
+    "objective": "full geoid",
+    "direction": "cell_0",
+    "control": "eta",
+    "gradient": -2.1166497749494355e-06,
+    "fd": -2.1166369514307587e-06,
+    "richardson": -2.11659576672465e-06,
+    "error": 5.4008224785429096e-11,
+    "remainders": [
+      9.893806703117305e-11,
+      2.5074852179199148e-11
+    ],
+    "orders": [
+      1.9802845176946693
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "full geoid",
+    "direction": "cell_0",
+    "control": "log eta",
+    "gradient": -2.1176721218431074e-06,
+    "fd": -2.117643252636317e-06,
+    "richardson": -2.1176180144335858e-06,
+    "error": 5.410740952166231e-11,
+    "remainders": [
+      6.227393346393955e-12,
+      1.2947178948324112e-12
+    ],
+    "orders": [
+      2.2659906239754766
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "full geoid",
+    "direction": "cell_48",
+    "control": "eta",
+    "gradient": 2.0372628609004806e-06,
+    "fd": 2.03724371539149e-06,
+    "richardson": 2.0371925055449416e-06,
+    "error": 7.035535553905276e-11,
+    "remainders": [
+      7.148211379613608e-11,
+      1.7830630934557593e-11
+    ],
+    "orders": [
+      2.003224543473374
+    ],
+    "taylor_required": false,
+    "passed": true
+  },
+  {
+    "objective": "full geoid",
+    "direction": "cell_48",
+    "control": "log eta",
+    "gradient": 2.0386245277284894e-06,
+    "fd": 2.0385964895775627e-06,
+    "richardson": 2.0385540004750485e-06,
+    "error": 7.052725344086633e-11,
+    "remainders": [
+      2.9974192076724095e-11,
+      7.586003278877296e-12
+    ],
+    "orders": [
+      1.9823089674972185
+    ],
+    "taylor_required": false,
+    "passed": true
+  }
+]
