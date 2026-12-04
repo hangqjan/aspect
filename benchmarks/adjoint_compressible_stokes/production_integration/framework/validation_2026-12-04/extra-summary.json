@@ -1,0 +1,33 @@
+{
+  "rows": [
+    {
+      "objective": "volume geoid",
+      "gradient": -0.004173628333750151,
+      "fd": -0.004173628333763776,
+      "error": 1.3624518180321843e-14,
+      "passed": true
+    },
+    {
+      "objective": "mixed topography",
+      "gradient": -0.018772225703501084,
+      "fd": -0.018772225697053873,
+      "error": 6.447210820770266e-12,
+      "passed": true
+    },
+    {
+      "objective": "nonzero initial pressure profile",
+      "gradient": 0.005367105611968363,
+      "fd": 0.005367105621284912,
+      "error": 9.31654926816794e-12,
+      "passed": true
+    },
+    {
+      "objective": "nonzero initial pressure profile eta",
+      "gradient": 2.7906434678227475e-06,
+      "fd": 2.79064062699465e-06,
+      "error": 2.8408280976634052e-12,
+      "passed": true
+    }
+  ],
+  "multiple_objectives_match": true
+}

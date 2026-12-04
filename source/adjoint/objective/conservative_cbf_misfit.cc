@@ -105,6 +105,16 @@ namespace aspect
       }
       return result;
     }
+    template<int dim> Objective::NativeConservativeSeed<dim> ConservativeCBFMisfit<dim>::native_conservative_seed() const
+    {
+      Objective::NativeConservativeSeed<dim> result;
+      result.physical_state.reinit(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());
+      result.physical_state=0;result.direct_paths=direct_paths();
+      for(const auto &path:result.direct_paths)result.physical_state+=path.physical_state_dual;
+      // Native curved CBF need not be gauge invariant before N^T. No legacy
+      // pressure-sum assertion, E^T or scaling is applied in this capability.
+      return result;
+    }
     template<int dim> void ConservativeCBFMisfit<dim>::assemble_adjoint_right_hand_side(LinearAlgebra::BlockVector &rhs) const
     {
       last_gradients.reset();

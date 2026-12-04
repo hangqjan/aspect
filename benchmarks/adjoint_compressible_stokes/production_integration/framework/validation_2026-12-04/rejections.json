@@ -1,0 +1,74 @@
+[
+  {
+    "name": "frozen-ack",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "requires explicit Frozen"
+  },
+  {
+    "name": "legacy-default",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "admits only the native velocity"
+  },
+  {
+    "name": "normalized-forward",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "Serial native conservative admits"
+  },
+  {
+    "name": "free-slip",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "closed impermeable no-slip"
+  },
+  {
+    "name": "unsupported-objective",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "lacks native conservative physical-seed capability"
+  },
+  {
+    "name": "pressure-scale",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "positive and finite"
+  },
+  {
+    "name": "residual-scale",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "residual scale must be positive"
+  },
+  {
+    "name": "bfbt",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "melt and BFBT are unsupported"
+  },
+  {
+    "name": "size",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "3500 free-DoF memory guard"
+  },
+  {
+    "name": "mpi2",
+    "ranks": 2,
+    "returncode": 1,
+    "expected_message": "Serial native conservative admits"
+  },
+  {
+    "name": "state-dependent-eos",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "requires frozen pressure/strain-independent viscosity and density"
+  },
+  {
+    "name": "p0-density",
+    "ranks": 1,
+    "returncode": 1,
+    "expected_message": "P0/DG density with the CBF denominator is unsupported"
+  }
+]

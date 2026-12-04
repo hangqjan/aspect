@@ -15,6 +15,7 @@
 #include <aspect/adjoint/core/kernel_calculator.h>
 #include <aspect/adjoint/objective/objective_functional.h>
 #include <aspect/simulator_access.h>
+#include <tuple>
 #include <aspect/adjoint/core/simulator_state.h>
 #include <aspect/adjoint/operators/conservative_cbf_controls.h>
 #include <aspect/adjoint/operators/stokes_adjoint_solver.h>
@@ -31,9 +32,11 @@ namespace aspect
     struct PreparedConservativeAdjointResult
     {
       LinearAlgebra::BlockVector solution;
+      LinearAlgebra::BlockVector algebraic_seed;
       ConservativeCBFControlGradients gradients;
       WeightedRepresentativeViscosityDuals representative;
       SerialStokesTransposeDiagnostics transpose;
+      unsigned int accepted_snapshots=0;
       double representative_defect=0;
       double normalization_replay_error=0;
       double primal_before_true=0,primal_after_true=0;
@@ -52,7 +55,11 @@ namespace aspect
     {
       public:
         InstantaneousStokesWorkflow(Simulator<dim> &simulator,
-                                    Objective::Manager<dim> &objective_manager);
+                                    Objective::Manager<dim> &objective_manager,
+                                    bool serial_native=false, bool frozen_material=false, double fixed_pressure_scaling=1.0);
+
+        static void declare_parameters(ParameterHandler &prm);
+        static std::tuple<bool,bool,double> parse_parameters(ParameterHandler &prm);
 
         /** Reverse an explicitly prepared accepted native shell state.
          * This stage performs N^T, E^T, scaling, the explicit bounded serial
@@ -77,12 +84,18 @@ namespace aspect
         void
         run(std::vector<std::unique_ptr<ObjectiveResult>> &objective_results,
             std::vector<std::unique_ptr<AdjointState>> &adjoint_states,
-            KernelRepository<dim> &kernels);
+            KernelRepository<dim> &kernels,
+            std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> *native_results=nullptr);
 
       private:
+        void run_native(std::vector<std::unique_ptr<ObjectiveResult>> &,
+                        std::vector<std::unique_ptr<AdjointState>> &,KernelRepository<dim> &,
+                        std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> &);
         void validate_setup() const;
         void prepare_required_forward_postprocessors();
 
+        bool serial_native,frozen_material;
+        double fixed_pressure_scaling;
         Simulator<dim> &simulator;
         Objective::Manager<dim> &objective_manager;
     };

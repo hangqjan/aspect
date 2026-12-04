@@ -19,6 +19,8 @@
 */
 
 #include <aspect/adjoint/core/manager.h>
+#include <aspect/adjoint/core/instantaneous_stokes_workflow.h>
+#include <cctype>
 #include <aspect/adjoint/core/kernel_calculator.h>
 #include <aspect/postprocess/adjoint_kernels.h>
 
@@ -107,7 +109,37 @@ namespace aspect
           out << "\n";
         }
 
-      if (objective_values.count("conservative CBF misfit") != 0)
+      const auto native_names=adjoint_manager.get_native_conservative_objective_names();
+      unsigned int native_index=0;
+      for(const auto &name:native_names)
+        {
+          const auto &result=adjoint_manager.get_native_conservative_result(name);const auto &gradient=result.gradients;
+          const auto &space=adjoint_manager.get_native_conservative_density_space();
+          const auto points=DoFTools::map_dofs_to_support_points(this->get_mapping(),space.dof_handler());
+          std::string label=name;for(auto &c:label)if(!std::isalnum(static_cast<unsigned char>(c)))c='_';
+          const std::string prefix=this->get_output_directory()+"adjoint_native_"+Utilities::int_to_string(native_index++,3)+"_"+label;
+          const std::string suffix="_rank_"+Utilities::int_to_string(mpi_rank,5)+".csv";
+          std::ofstream density(prefix+"_q1_density"+suffix),viscosity(prefix+"_p0_viscosity"+suffix),diagnostics(prefix+"_diagnostics.txt");
+          AssertThrow(density && viscosity && diagnostics,ExcMessage("Cannot write native conservative typed control results."));
+          density<<std::setprecision(17)<<"global_control_dof";
+          for(unsigned int d=0;d<dim;++d)density<<",x"<<d;
+          density<<",coordinate_dual,l2_riesz\n";
+          for(const auto i:space.owned())
+            {density<<i;for(unsigned int d=0;d<dim;++d)density<<','<<points.at(i)[d];density<<','<<gradient.q1_density_dual[i]<<','<<gradient.q1_density_riesz[i]<<'\n';}
+          viscosity<<std::setprecision(17)<<"cell_id,volume,additive_coordinate_dual,additive_l2_riesz,log_coordinate_dual,log_l2_riesz\n";
+          for(const auto &cell:this->get_triangulation().active_cell_iterators())if(cell->is_locally_owned())
+            {const auto e=cell->active_cell_index();const double volume=gradient.volumes[e];viscosity<<cell->id().to_string()<<','<<volume<<','<<gradient.additive_viscosity_dual[e]<<','<<gradient.additive_viscosity_dual[e]/volume<<','<<gradient.log_viscosity_dual[e]<<','<<gradient.log_viscosity_dual[e]/volume<<'\n';}
+          diagnostics<<std::setprecision(17)<<"objective "<<name<<"\nvalue "<<objective_values.at(name)
+                     <<"\nprimal_estimated "<<result.primal_estimated<<"\nprimal_tolerance "<<result.primal_tolerance
+                     <<"\nprimal_before_true "<<result.primal_before_true<<"\nprimal_after_true "<<result.primal_after_true
+                     <<"\ntranspose_augmented_true "<<result.transpose.augmented_true_residual<<"\ntranspose_raw_true "<<result.transpose.raw_true_residual
+                     <<"\nrhs_compatibility_border_pairing "<<result.transpose.rhs_compatibility<<"\ngauge_multiplier "<<result.transpose.gauge_multiplier
+                     <<"\nrepresentative_defect "<<result.representative_defect<<"\naccepted_snapshots "<<result.accepted_snapshots<<"\nnormalization_replay_error "<<result.normalization_replay_error<<'\n';
+          statistics.add_value("Native adjoint "+name+" raw transpose residual",result.transpose.raw_true_residual);
+          statistics.add_value("Native adjoint "+name+" post-normalization primal residual",result.primal_after_true);
+        }
+
+      if (native_names.empty() && objective_values.count("conservative CBF misfit") != 0)
         {
           const auto &gradient = adjoint_manager.get_conservative_cbf_gradients();
           const auto &space = adjoint_manager.get_conservative_cbf_density_space();

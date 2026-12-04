@@ -186,6 +186,23 @@ namespace aspect
         return objective_results;
       }
 
+      template<int dim>
+      std::vector<NativeConservativeEvaluation<dim>> Manager<dim>::evaluate_native_conservative_objectives() const
+      {
+        std::vector<NativeConservativeEvaluation<dim>> evaluations;
+        const auto &objects=this->get_active_plugins();const auto &names=this->get_active_plugin_names();
+        AssertThrow(objects.size()==names.size() && !objects.empty(),ExcMessage("Native conservative workflow needs active physical-seed objectives."));
+        auto object=objects.begin();
+        for(unsigned int i=0;i<objects.size();++i,++object)
+          {
+            const auto *capability=dynamic_cast<const NativeConservativeInterface<dim>*>(object->get());
+            AssertThrow(capability!=nullptr,ExcMessage("Objective lacks native conservative physical-seed capability: "+names[i]));
+            NativeConservativeEvaluation<dim> result;result.objective_name=names[i];result.value=(*object)->evaluate();
+            result.seed=capability->native_conservative_seed();evaluations.push_back(std::move(result));
+          }
+        return evaluations;
+      }
+
       template <int dim>
       std::map<std::string, double>
       Manager<dim>::evaluate_terminal_objectives() const

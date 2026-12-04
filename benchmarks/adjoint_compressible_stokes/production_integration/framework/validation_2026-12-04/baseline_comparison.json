@@ -1,0 +1,344 @@
+[
+  {
+    "objective": "surface topography",
+    "control": "eta",
+    "gradient_difference": -2.778268066994105e-19,
+    "value_difference": 6.938893903907228e-18,
+    "gradient_comparison_bound": 5.81273723067211e-18,
+    "value_comparison_bound": 5.540510473506143e-15,
+    "fd_difference": -5.782185711136756e-17,
+    "order_difference": 1.140000094324023e-09,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": -2.982733311413731e-17,
+      "transpose_raw_true": -7.608314630034143e-18,
+      "rhs_compatibility": 1.1275702593849246e-16,
+      "gauge_multiplier": -6.244877458574417e-17
+    }
+  },
+  {
+    "objective": "surface topography",
+    "control": "rho",
+    "gradient_difference": -2.7755575615628914e-17,
+    "value_difference": 6.938893903907228e-18,
+    "gradient_comparison_bound": 3.374126893433064e-15,
+    "value_comparison_bound": 5.540510473506143e-15,
+    "fd_difference": -1.6167622796103842e-15,
+    "order_difference": 5.937028646485487e-12,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": -2.982733311413731e-17,
+      "transpose_raw_true": -7.608314630034143e-18,
+      "rhs_compatibility": 1.1275702593849246e-16,
+      "gauge_multiplier": -6.244877458574417e-17
+    }
+  },
+  {
+    "objective": "surface topography",
+    "control": "mixed",
+    "gradient_difference": -2.7755575615628914e-17,
+    "value_difference": 6.938893903907228e-18,
+    "gradient_comparison_bound": 3.3683141562023918e-15,
+    "value_comparison_bound": 5.540510473506143e-15,
+    "fd_difference": -1.6202317265623378e-15,
+    "order_difference": 1.1900258556352128e-11,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": -2.982733311413731e-17,
+      "transpose_raw_true": -7.608314630034143e-18,
+      "rhs_compatibility": 1.1275702593849246e-16,
+      "gauge_multiplier": -6.244877458574417e-17
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "control": "eta",
+    "gradient_difference": 1.6940658945086007e-21,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 1.3410745035429385e-18,
+    "value_comparison_bound": 1.0018973263667306e-15,
+    "fd_difference": 0.0,
+    "order_difference": 9.103828801926284e-15,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 5.889649774846325e-18,
+      "transpose_raw_true": -4.668766195926898e-18,
+      "rhs_compatibility": 1.7618285302889447e-19,
+      "gauge_multiplier": 3.903127820947816e-18
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "control": "rho",
+    "gradient_difference": -8.673617379884035e-19,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 1.8977820681305517e-16,
+    "value_comparison_bound": 1.0018973263667306e-15,
+    "fd_difference": -5.789639601072594e-17,
+    "order_difference": 9.255263222485155e-12,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 5.889649774846325e-18,
+      "transpose_raw_true": -4.668766195926898e-18,
+      "rhs_compatibility": 1.7618285302889447e-19,
+      "gauge_multiplier": 3.903127820947816e-18
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "control": "mixed",
+    "gradient_difference": -8.673617379884035e-19,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 1.8843713230951224e-16,
+    "value_comparison_bound": 1.0018973263667306e-15,
+    "fd_difference": -5.789639601072594e-17,
+    "order_difference": 9.301892589519412e-12,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 5.889649774846325e-18,
+      "transpose_raw_true": -4.668766195926898e-18,
+      "rhs_compatibility": 1.7618285302889447e-19,
+      "gauge_multiplier": 3.903127820947816e-18
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "control": "eta",
+    "gradient_difference": -5.421010862427522e-20,
+    "value_difference": -2.0816681711721685e-17,
+    "gradient_comparison_bound": 2.459626657219081e-18,
+    "value_comparison_bound": 5.080634123094378e-15,
+    "fd_difference": -4.683753385137379e-15,
+    "order_difference": 5.4062439414082064e-08,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": -1.835055152816773e-16,
+      "transpose_raw_true": 4.531867804549372e-18,
+      "rhs_compatibility": 1.0408340855860843e-17,
+      "gauge_multiplier": -1.8647800910717846e-17
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "control": "rho",
+    "gradient_difference": -3.469446951953614e-18,
+    "value_difference": -2.0816681711721685e-17,
+    "gradient_comparison_bound": 2.134154977227477e-15,
+    "value_comparison_bound": 5.080634123094378e-15,
+    "fd_difference": -2.6832702726409252e-14,
+    "order_difference": 5.008482517609991e-11,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": -1.835055152816773e-16,
+      "transpose_raw_true": 4.531867804549372e-18,
+      "rhs_compatibility": 1.0408340855860843e-17,
+      "gauge_multiplier": -1.8647800910717846e-17
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "control": "mixed",
+    "gradient_difference": -3.469446951953614e-18,
+    "value_difference": -2.0816681711721685e-17,
+    "gradient_comparison_bound": 2.131695350570258e-15,
+    "value_comparison_bound": 5.080634123094378e-15,
+    "fd_difference": -1.6167622796103842e-15,
+    "order_difference": 1.4573231510439655e-11,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": -1.835055152816773e-16,
+      "transpose_raw_true": 4.531867804549372e-18,
+      "rhs_compatibility": 1.0408340855860843e-17,
+      "gauge_multiplier": -1.8647800910717846e-17
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "control": "eta",
+    "gradient_difference": 0.0,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 4.208347802155762e-19,
+    "value_comparison_bound": 3.895280780194982e-16,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 0.0,
+      "transpose_raw_true": 0.0,
+      "rhs_compatibility": 0.0,
+      "gauge_multiplier": 0.0
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "control": "rho",
+    "gradient_difference": 0.0,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 6.153871404613592e-16,
+    "value_comparison_bound": 3.895280780194982e-16,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 0.0,
+      "transpose_raw_true": 0.0,
+      "rhs_compatibility": 0.0,
+      "gauge_multiplier": 0.0
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "control": "mixed",
+    "gradient_difference": 0.0,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 6.158079752415749e-16,
+    "value_comparison_bound": 3.895280780194982e-16,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 0.0,
+      "transpose_raw_true": 0.0,
+      "rhs_compatibility": 0.0,
+      "gauge_multiplier": 0.0
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "eta",
+    "gradient_difference": 0.0,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 1.2575051964365498e-19,
+    "value_comparison_bound": 4.521853204473866e-16,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 0.0,
+      "transpose_raw_true": 0.0,
+      "rhs_compatibility": 0.0,
+      "gauge_multiplier": 0.0
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "rho",
+    "gradient_difference": 0.0,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 4.764212538841915e-16,
+    "value_comparison_bound": 4.521853204473866e-16,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 0.0,
+      "transpose_raw_true": 0.0,
+      "rhs_compatibility": 0.0,
+      "gauge_multiplier": 0.0
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "mixed",
+    "gradient_difference": 0.0,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 4.765470044038351e-16,
+    "value_comparison_bound": 4.521853204473866e-16,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 0.0,
+      "transpose_raw_true": 0.0,
+      "rhs_compatibility": 0.0,
+      "gauge_multiplier": 0.0
+    }
+  },
+  {
+    "objective": "full geoid",
+    "control": "eta",
+    "gradient_difference": 0.0,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 3.172904947517154e-19,
+    "value_comparison_bound": 3.87628597003416e-16,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 0.0,
+      "transpose_raw_true": 0.0,
+      "rhs_compatibility": 0.0,
+      "gauge_multiplier": 0.0
+    }
+  },
+  {
+    "objective": "full geoid",
+    "control": "rho",
+    "gradient_difference": 0.0,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 6.101673474052754e-16,
+    "value_comparison_bound": 3.87628597003416e-16,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 0.0,
+      "transpose_raw_true": 0.0,
+      "rhs_compatibility": 0.0,
+      "gauge_multiplier": 0.0
+    }
+  },
+  {
+    "objective": "full geoid",
+    "control": "mixed",
+    "gradient_difference": 0.0,
+    "value_difference": 0.0,
+    "gradient_comparison_bound": 6.104846379000271e-16,
+    "value_comparison_bound": 3.87628597003416e-16,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "diagnostic_differences": {
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0,
+      "transpose_augmented_true": 0.0,
+      "transpose_raw_true": 0.0,
+      "rhs_compatibility": 0.0,
+      "gauge_multiplier": 0.0
+    }
+  }
+]

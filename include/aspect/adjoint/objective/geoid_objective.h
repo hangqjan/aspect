@@ -37,7 +37,7 @@ namespace aspect
      */
     template <int dim>
     class GeoidObjective : public Objective::Interface<dim>,
-      public Objective::InstantaneousInterface<dim>
+      public Objective::InstantaneousInterface<dim>, public Objective::NativeConservativeInterface<dim>
     {
       public:
         static
@@ -64,6 +64,8 @@ namespace aspect
         add_direct_kernel_contributions(const std::string &objective_name,
                                         KernelRepository<dim> &kernels) const override;
 
+        Objective::NativeConservativeSeed<dim> native_conservative_seed() const override;
+
       private:
         /** Return the spherical-shell radius and the surface gravity magnitude. */
         std::pair<double, double>
@@ -88,6 +90,7 @@ namespace aspect
         Postprocess::SphericalHarmonicCoefficients
         coefficient_seed() const;
 
+        double coefficient_residual_scale=1;
         unsigned int minimum_degree;
         unsigned int maximum_degree;
         Postprocess::SphericalHarmonicCoefficients observed_coefficients;

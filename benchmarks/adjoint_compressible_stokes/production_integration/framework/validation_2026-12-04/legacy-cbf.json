@@ -1,0 +1,196 @@
+{
+  "cases": [
+    {
+      "name": "release-reduced-2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0-rho-e0",
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "dim": 2,
+      "refinement": 1,
+      "ranks": 1,
+      "scale": "2.3",
+      "gauge": "surface",
+      "surface": 1,
+      "bottom": 0,
+      "direction": "random",
+      "control": "rho",
+      "epsilon": 0,
+      "slip": false,
+      "up": false,
+      "objective": 0.008889912556648592,
+      "eta": 6.118396034590901e-05,
+      "log eta": 7.621021860014404e-05,
+      "rho": 0.0038131995316391474,
+      "riesz_pairing_error": 6.245004513516506e-17
+    },
+    {
+      "name": "release-reduced-2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0-eta-e0.005",
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "dim": 2,
+      "refinement": 1,
+      "ranks": 1,
+      "scale": "2.3",
+      "gauge": "surface",
+      "surface": 1,
+      "bottom": 0,
+      "direction": "random",
+      "control": "eta",
+      "epsilon": 0.005,
+      "slip": false,
+      "up": false,
+      "objective": 0.008890217483398478,
+      "eta": 6.078723347961029e-05,
+      "log eta": 7.605636384668847e-05,
+      "rho": 0.0038137052973013274,
+      "riesz_pairing_error": 1.1319070680748666e-16
+    },
+    {
+      "name": "release-reduced-2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0-eta-e-0.005",
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "dim": 2,
+      "refinement": 1,
+      "ranks": 1,
+      "scale": "2.3",
+      "gauge": "surface",
+      "surface": 1,
+      "bottom": 0,
+      "direction": "random",
+      "control": "eta",
+      "epsilon": -0.005,
+      "slip": false,
+      "up": false,
+      "objective": 0.008889605638835165,
+      "eta": 6.158366302458186e-05,
+      "log eta": 7.636435237417006e-05,
+      "rho": 0.0038126918995024166,
+      "riesz_pairing_error": 1.0755285551056204e-16
+    },
+    {
+      "name": "release-reduced-2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0-log eta-e0.005",
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "dim": 2,
+      "refinement": 1,
+      "ranks": 1,
+      "scale": "2.3",
+      "gauge": "surface",
+      "surface": 1,
+      "bottom": 0,
+      "direction": "random",
+      "control": "log eta",
+      "epsilon": 0.005,
+      "slip": false,
+      "up": false,
+      "objective": 0.008890293365060038,
+      "eta": 6.079984092120463e-05,
+      "log eta": 7.611311366260344e-05,
+      "rho": 0.0038138409880289098,
+      "riesz_pairing_error": 1.0581813203458523e-16
+    },
+    {
+      "name": "release-reduced-2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0-log eta-e-0.005",
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "dim": 2,
+      "refinement": 1,
+      "ranks": 1,
+      "scale": "2.3",
+      "gauge": "surface",
+      "surface": 1,
+      "bottom": 0,
+      "direction": "random",
+      "control": "log eta",
+      "epsilon": -0.005,
+      "slip": false,
+      "up": false,
+      "objective": 0.008889531263198008,
+      "eta": 6.156931765870727e-05,
+      "log eta": 7.630712925978403e-05,
+      "rho": 0.003812558015850184,
+      "riesz_pairing_error": 1.0625181290357943e-16
+    },
+    {
+      "name": "release-reduced-2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0-rho-e0.005",
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "dim": 2,
+      "refinement": 1,
+      "ranks": 1,
+      "scale": "2.3",
+      "gauge": "surface",
+      "surface": 1,
+      "bottom": 0,
+      "direction": "random",
+      "control": "rho",
+      "epsilon": 0.005,
+      "slip": false,
+      "up": false,
+      "objective": 0.008909062600799487,
+      "eta": 6.169617508196294e-05,
+      "log eta": 7.685784924388339e-05,
+      "rho": 0.0038468450773402477,
+      "riesz_pairing_error": 7.806255641895632e-17
+    },
+    {
+      "name": "release-reduced-2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0-rho-e-0.005",
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "dim": 2,
+      "refinement": 1,
+      "ranks": 1,
+      "scale": "2.3",
+      "gauge": "surface",
+      "surface": 1,
+      "bottom": 0,
+      "direction": "random",
+      "control": "rho",
+      "epsilon": -0.005,
+      "slip": false,
+      "up": false,
+      "objective": 0.008870930336701869,
+      "eta": 6.068276296317681e-05,
+      "log eta": 7.557485848019792e-05,
+      "rho": 0.003779715254793092,
+      "riesz_pairing_error": 1.0842021724855044e-17
+    }
+  ],
+  "derivative_checks": [
+    {
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "control": "eta",
+      "samples": [
+        {
+          "h": 0.005,
+          "prediction": 6.118396034590901e-05,
+          "fd": 6.118445633127023e-05,
+          "error": 4.959853612209906e-10,
+          "taylor": 9.93051843061806e-10
+        }
+      ],
+      "rates": []
+    },
+    {
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "control": "log eta",
+      "samples": [
+        {
+          "h": 0.005,
+          "prediction": 7.621021860014404e-05,
+          "fd": 7.621018620306008e-05,
+          "error": 3.239708395758219e-11,
+          "taylor": 2.426815540832062e-10
+        }
+      ],
+      "rates": []
+    },
+    {
+      "context": "2d-r1-np1-s2.3-surface-w1-0-random-slip0-up0",
+      "control": "rho",
+      "samples": [
+        {
+          "h": 0.005,
+          "prediction": 0.0038131995316391474,
+          "fd": 0.0038132264097618523,
+          "error": 2.687812270495138e-08,
+          "taylor": 8.404649269977039e-08
+        }
+      ],
+      "rates": []
+    }
+  ],
+  "checks_passed": true
+}

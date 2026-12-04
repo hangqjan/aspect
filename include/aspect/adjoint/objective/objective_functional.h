@@ -22,6 +22,7 @@
 #define _aspect_adjoint_objective_objective_functional_h
 
 #include <aspect/advection_field.h>
+#include <aspect/adjoint/operators/conservative_cbf.h>
 #include <aspect/adjoint/core/state.h>
 #include <aspect/plugins.h>
 #include <aspect/simulator_access.h>
@@ -104,6 +105,27 @@ namespace aspect
           {
             return true;
           }
+      };
+
+      /** Positive physical-state coordinate seed. Unlike legacy solver RHS,
+       * this has not passed N^T, E^T or pressure scaling. Direct material paths
+       * are weighted physical sample covectors for the existing control API. */
+      template<int dim> struct NativeConservativeSeed
+      {
+        LinearAlgebra::BlockVector physical_state;
+        std::vector<ConservativeCBFResult<dim>> direct_paths;
+      };
+      template<int dim> class NativeConservativeInterface
+      {
+        public:
+          virtual ~NativeConservativeInterface()=default;
+          virtual NativeConservativeSeed<dim> native_conservative_seed() const=0;
+      };
+      template<int dim> struct NativeConservativeEvaluation
+      {
+        std::string objective_name;
+        double value=0;
+        NativeConservativeSeed<dim> seed;
       };
 
       /** Capability implemented by objectives defined on the terminal state. */
@@ -216,6 +238,11 @@ namespace aspect
            */
           std::vector<std::unique_ptr<ObjectiveResult>>
           evaluate_and_assemble_right_hand_sides() const;
+
+          /** Separate capability dispatch; never calls legacy algebraic RHS
+           * assembly and never treats it as an unscaled physical seed. */
+          std::vector<NativeConservativeEvaluation<dim>>
+          evaluate_native_conservative_objectives() const;
 
           /** Evaluate all terminal objectives once at the current state. */
           std::map<std::string, double>

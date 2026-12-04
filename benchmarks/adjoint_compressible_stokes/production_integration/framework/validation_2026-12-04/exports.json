@@ -1,0 +1,16 @@
+[
+  {
+    "case": "cbf",
+    "objectives": 1,
+    "q1_rows": 150,
+    "p0_rows": 96,
+    "checks_passed": true
+  },
+  {
+    "case": "multiple",
+    "objectives": 2,
+    "q1_rows": 150,
+    "p0_rows": 96,
+    "checks_passed": true
+  }
+]

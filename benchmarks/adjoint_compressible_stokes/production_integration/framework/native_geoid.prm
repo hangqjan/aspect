@@ -1,0 +1,115 @@
+set Dimension = 3
+set Additional shared libraries = /tmp/aspect-integration-p7/fixture-release/libnative_framework_fixture.release.so
+set Output directory = output-native-geoid/
+set End time = 0
+set Use years instead of seconds = false
+set Nonlinear solver scheme = no Advection, adjoint Stokes
+set Adiabatic surface temperature = 0
+set Surface pressure = 1.7
+set Pressure normalization = surface
+subsection Solver parameters
+  subsection Stokes solver parameters
+    set Stokes solver type = block AMG
+    set Linear solver tolerance = 1e-12
+    set Number of cheap Stokes solver steps = 0
+    set Maximum number of expensive Stokes solver steps = 500
+    set GMRES solver restart length = 100
+  end
+end
+subsection Geometry model
+  set Model name = spherical shell
+  subsection Spherical shell
+    set Inner radius = 0.5
+    set Outer radius = 1
+  end
+end
+subsection Gravity model
+  set Model name = radial constant
+  subsection Radial constant
+    set Magnitude = 1
+  end
+end
+subsection Adiabatic conditions model
+  set Model name = function
+  subsection Function
+    set Function expression = 0;0;exp(0.8*depth)
+  end
+end
+subsection Initial temperature model
+  set Model name = function
+  subsection Function
+    set Function expression = 0
+  end
+end
+subsection Material model
+  set Model name = instantaneous compressible controls
+  set Material averaging = none
+  subsection Simple model
+    set Reference density = 1
+    set Reference temperature = 0
+    set Thermal expansion coefficient = 0
+    set Viscosity = 1
+    set Thermal conductivity = 0
+  end
+end
+subsection Formulation
+  set Formulation = custom
+  set Mass conservation = implicit reference density profile
+  set Temperature equation = reference density profile
+  set Reference density discretization = conservative weak form
+end
+subsection Boundary velocity model
+  set Zero velocity boundary indicators = bottom, top
+end
+subsection Mesh refinement
+  set Initial global refinement = 0
+  set Initial adaptive refinement = 0
+end
+
+subsection Postprocess
+  set List of postprocessors = adjoint kernels, dynamic topography, boundary densities, geoid
+end
+
+subsection Postprocess
+ subsection Dynamic topography
+  set Density above = 1
+  set Density below = 3
+  set Output surface = false
+  set Output bottom = false
+ end
+end
+subsection Postprocess
+ subsection Geoid
+  set Minimum degree = 2
+  set Maximum degree = 4
+  set Density above = 1
+  set Density below = 3
+ end
+end
+
+subsection Postprocess
+ subsection Geoid
+ set Include surface topography contribution = true
+ set Include CMB topography contribution = true
+ end
+end
+
+subsection Adjoint
+ set List of objectives = geoid
+ subsection Instantaneous Stokes
+ set Backend = serial native conservative
+ set Frozen material state dependencies = true
+ set Pressure scaling = 2.3
+ end
+ subsection Geoid
+ set Minimum spherical harmonic degree = 2
+ set Maximum spherical harmonic degree = 4
+ set Observed cosine coefficients = 1.0818419040167174e-12, -8.332466493499776e-13, -1.9822520760181054e-12, -1.3087840856190013e-12, 5.6797395733116314e-13, 1.9225393632571607e-12, 1.5095309448490551e-12, -2.9133326269464871e-13, -1.8243470120690695e-12, -1.6800645319544895e-12, 8.8615308244942054e-15, 1.6896403430304814e-12
+ set Observed sine coefficients = 0, 1.2137847631725294e-12, 1.8837545395879432e-13, 0, -1.2800296572768368e-12, -3.7298057192581811e-13, 8.7698513116576268e-13, 0, 5.5012048120981112e-13, -7.2619202008178402e-13, -1.3348469271162719e-12, -7.1624972532206047e-13
+ set Coefficient residual scale = 6.6742999999999994e-11
+ set Include surface dynamic topography contribution = true
+ set Include CMB dynamic topography contribution = true
+ set Surface density above = 1
+ set CMB density below = 3
+ end
+end

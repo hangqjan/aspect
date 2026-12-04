@@ -134,6 +134,7 @@ namespace aspect
       // interfaces; this file declares only cross-workflow trajectory and
       // diagnostic controls that the top-level manager dispatches.
       Objective::Manager<dim>::declare_parameters (prm);
+      InstantaneousStokesWorkflow<dim>::declare_parameters(prm);
       InitialTemperatureOptimization<dim>::declare_parameters(prm);
 
       prm.enter_subsection("Adjoint");
@@ -470,9 +471,13 @@ namespace aspect
       // Parse capability-owned sections first. The remaining values below are
       // facade routing switches or typed test injections; no numerical
       // operator configuration is hidden inside an objective implementation.
+      const auto instantaneous=InstantaneousStokesWorkflow<dim>::parse_parameters(prm);
+      use_serial_native_stokes=std::get<0>(instantaneous);frozen_native_material_state=std::get<1>(instantaneous);native_pressure_scaling=std::get<2>(instantaneous);
       objective_manager.parse_parameters(prm);
       initial_temperature_optimization.parse_parameters(prm);
       trajectory_manager.parse_parameters(prm);
+      AssertThrow(!use_serial_native_stokes || !initial_temperature_optimization.enabled(),
+                  ExcMessage("Native material-control workflow cannot use the initial-temperature optimizer."));
 
       prm.enter_subsection("Material model");
       {
@@ -711,8 +716,9 @@ namespace aspect
       // The steady workflow owns forward postprocessor preparation, objective
       // RHS construction, physical transpose solves, and kernel aggregation.
       // Manager retains only the resulting public artifacts.
-      InstantaneousStokesWorkflow<dim>(*simulator, objective_manager)
-      .run(objective_results, adjoint_states, kernels);
+      native_conservative_results.clear();native_conservative_density_space.reset();
+      InstantaneousStokesWorkflow<dim>(*simulator,objective_manager,use_serial_native_stokes,frozen_native_material_state,native_pressure_scaling)
+      .run(objective_results,adjoint_states,kernels,&native_conservative_results);
     }
   }
 }

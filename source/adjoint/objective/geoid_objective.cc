@@ -19,6 +19,7 @@
 */
 
 #include <aspect/adjoint/objective/geoid_objective.h>
+#include <aspect/adjoint/operators/conventional_geoid_operator.h>
 #include <aspect/adjoint/operators/dynamic_topography_boundary_operator.h>
 #include <aspect/adjoint/core/kernel_calculator.h>
 #include <aspect/geometry_model/spherical_shell.h>
@@ -37,6 +38,31 @@ namespace aspect
 {
   namespace Adjoint
   {
+    template<int dim>
+    Objective::NativeConservativeSeed<dim> GeoidObjective<dim>::native_conservative_seed() const
+    {
+      const auto context=operator_context();
+      const auto &shell=dynamic_cast<const GeometryModel::SphericalShell<dim>&>(this->get_geometry_model());
+      ConventionalGeoidConfiguration config;
+      config.minimum_degree=minimum_degree;config.maximum_degree=maximum_degree;
+      config.reference_radius=context.first;config.cmb_radius=shell.inner_radius();config.surface_gravity=context.second;
+      config.density_above=density_above;config.density_below=density_below;
+      config.include_surface=include_surface_topography;config.include_cmb=include_cmb_topography;
+      ConventionalGeoidOperator<dim> observation(this->get_simulator(),config);
+      auto covectors=observation.vjp(coefficient_seed());
+      Objective::NativeConservativeSeed<dim> result;
+      result.physical_state.reinit(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());
+      result.physical_state=0;
+      ConservativeCBF<dim> cbf(this->get_simulator());
+      for(unsigned int b=0;b<2;++b)if(b ? include_cmb_topography:include_surface_topography)
+        {
+          auto path=cbf.apply(covectors.topography[b],b ? Postprocess::DynamicTopographyBoundary::cmb:Postprocess::DynamicTopographyBoundary::surface);
+          result.physical_state+=path.physical_state_dual;result.direct_paths.push_back(std::move(path));
+        }
+      ConservativeCBFResult<dim> direct;direct.material=std::move(covectors.material);result.direct_paths.push_back(std::move(direct));
+      return result;
+    }
+
     template <int dim>
     std::pair<double, double>
     GeoidObjective<dim>::operator_context() const
@@ -297,6 +323,12 @@ namespace aspect
       // every downstream transpose.
       for (unsigned int index = 0; index < coefficients.cosine_coefficients().size(); ++index)
         {
+          if(coefficient_residual_scale!=1)
+            {
+              coefficients.cosine(index)=weights[index]*((coefficients.cosine(index)-observed_coefficients.cosine(index))/coefficient_residual_scale)/coefficient_residual_scale;
+              coefficients.sine(index)=weights[index]*((coefficients.sine(index)-observed_coefficients.sine(index))/coefficient_residual_scale)/coefficient_residual_scale;
+              continue;
+            }
           coefficients.cosine(index) = weights[index]
                                        * (coefficients.cosine(index)
                                           - observed_coefficients.cosine(index));
@@ -320,6 +352,12 @@ namespace aspect
       // misfit; the factor 1/2 cancels the factor 2 in its derivative.
       for (unsigned int index = 0; index < coefficients.cosine_coefficients().size(); ++index)
         {
+          if(coefficient_residual_scale!=1)
+            {
+              const double c=(coefficients.cosine(index)-observed_coefficients.cosine(index))/coefficient_residual_scale;
+              const double t=(coefficients.sine(index)-observed_coefficients.sine(index))/coefficient_residual_scale;
+              objective+=0.5*weights[index]*(c*c+t*t);continue;
+            }
           const double cosine_residual =
             coefficients.cosine(index) - observed_coefficients.cosine(index);
           const double sine_residual =
@@ -466,6 +504,7 @@ namespace aspect
                             "Comma-separated observed cosine coefficients in shared degree-major order.");
           prm.declare_entry("Observed sine coefficients", "", Patterns::Anything(),
                             "Comma-separated observed sine coefficients in shared degree-major order.");
+          prm.declare_entry("Coefficient residual scale","1",Patterns::Double(0),"Positive fixed scale of coefficient residuals; derivatives include its inverse square. Default preserves legacy units.");
           prm.declare_entry("Coefficient weights", "", Patterns::Anything(),
                             "Optional comma-separated nonnegative diagonal weights. One weight applies to both "
                             "cosine and sine components of each degree/order; an empty list means all weights are one.");
@@ -493,6 +532,8 @@ namespace aspect
       {
         prm.enter_subsection("Geoid");
         {
+          coefficient_residual_scale=prm.get_double("Coefficient residual scale");
+          AssertThrow(std::isfinite(coefficient_residual_scale) && coefficient_residual_scale>0,ExcMessage("Geoid coefficient residual scale must be positive and finite."));
           minimum_degree = prm.get_integer("Minimum spherical harmonic degree");
           maximum_degree = prm.get_integer("Maximum spherical harmonic degree");
           include_surface_topography = prm.get_bool("Include surface dynamic topography contribution");

@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1.0 REQUIRED HINTS ${Aspect_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(native_framework_fixture)
+add_library(native_framework_fixture SHARED fixture.cc)
+ASPECT_SETUP_PLUGIN(native_framework_fixture)
+add_library(native_framework_quiet_failures SHARED quiet.cc)
+ASPECT_SETUP_PLUGIN(native_framework_quiet_failures)

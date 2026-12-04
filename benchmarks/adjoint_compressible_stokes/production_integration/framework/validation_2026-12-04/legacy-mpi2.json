@@ -1,0 +1,11 @@
+{
+  "objective": 9.484278309168505e-05,
+  "eta": -1.5385245003554965e-06,
+  "log eta": -1.585036503816925e-06,
+  "rho": -3.253122062995575e-06,
+  "riesz_error": 4.235164736271502e-22,
+  "repository_error": 9.805726757734988e-22,
+  "pressure_scale": 2.3,
+  "transpose_true_residual": 3.0994684946509656e-16,
+  "transpose_tolerance": 3.623938357698914e-15
+}

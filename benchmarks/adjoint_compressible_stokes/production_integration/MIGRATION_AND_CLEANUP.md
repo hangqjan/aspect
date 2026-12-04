@@ -9,8 +9,10 @@
 迁入已有 `StokesAdjointSolver`，见 [backend 迁移报告](backend/README.md)。第五批将已有 partial
 representative viscosity 修正归入 typed P0 control covectors，见 [control 迁移报告](representative/README.md)。
 第六批新增 accepted-state RAII capture，并将 prepared reverse stage 归入既有 workflow，见
-[state/workflow 迁移报告](workflow/README.md)。默认 `run()` 的 initial-context provider、objective
-physical-seed capability、参数及 optimizer 仍待接线；不将 prepared stage 视为完整 production admission。
+[state/workflow 迁移报告](workflow/README.md)。第七批已完成实际 native initial-context provider、objective physical-seed capability、
+参数选择、Objective Manager/default workflow 的显式 native 分支和内置 typed CSV exporter，见
+[参数驱动 framework 集成报告](framework/README.md)。通用 material optimizer 仍待后续集成；
+当前 supported serial scope 已实际通过完整参数入口验收。
 清理仅涉及经过完整逐文件校验的重复展开数据/assembled tar，见 `CLEANUP_RESULT.json`。
 
 ## 沿用已有模块
@@ -19,13 +21,13 @@ physical-seed capability、参数及 optimizer 仍待接线；不将 prepared st
 |---|---|---|
 | `NativePressureNormalization` benchmark wrapper | `adjoint/operators`；复用 `StokesAdjointSolver::pressure_mean_functional` | 保留 native N、JVP/VJP 和 physical/algebraic 约定；不改 Simulator normalization |
 | `NativeCBFPrototype::apply` | 已迁入现有 `ConservativeCBF` / typed `CBFMaterialCovectors` | 球壳 actual writer map、mass inverse、mean、state/direct material paths 已正式化；测试 adapter 仅分发，错误 mutation oracle 保留在 benchmark；未引入新的 curved forward recovery |
-| `Prototype::geoid` | 已提取 `ConventionalGeoidOperator`，复用 harmonics/`DensityGeoidOperator` 与 CBF typed covectors | volume/surface/CMB seed 组合与 face-average-density direct path 已正式化；现有 `GeoidObjective` workflow 接线留待后续；不拿旧 cell-average kernel 冒充 CG1 dual |
-| plugin dense transpose | 已迁入 `StokesAdjointSolver::solve_serial_conservative_transpose` | 显式 bounded serial backend，与 distributed Cartesian backend 分开 admission；保留 raw/augmented diagnostics 和 3500-free-DoF pre-allocation guard；未接默认 workflow |
-| weighted-mass representative correction | 已迁入 `ConservativeCBFControls::weighted_representative_viscosity_vjp` | 既有 partial correction 返回完整 cell-coordinate additive/log-viscosity dual；多方向 FD/Taylor 已验收；state capture、通用 optimizer 仍待接线，不开展 generalized representative pullback |
+| `Prototype::geoid` | 已提取 `ConventionalGeoidOperator`，复用 harmonics/`DensityGeoidOperator` 与 CBF typed covectors | volume/surface/CMB seed 组合与 face-average-density direct path 已正式化；现有 `GeoidObjective` physical-seed/workflow 已在第七批接线；不拿旧 cell-average kernel 冒充 CG1 dual |
+| plugin dense transpose | 已迁入 `StokesAdjointSolver::solve_serial_conservative_transpose` | 显式 bounded serial backend，与 distributed Cartesian backend 分开 admission；保留 raw/augmented diagnostics 和 3500-free-DoF pre-allocation guard；第七批以显式 backend 选项接入 workflow，旧默认不变 |
+| weighted-mass representative correction | 已迁入 `ConservativeCBFControls::weighted_representative_viscosity_vjp` | 既有 partial correction 返回完整 cell-coordinate additive/log-viscosity dual；多方向 FD/Taylor 已验收；state capture 已接线，通用 material optimizer 待后续，不开展 generalized representative pullback |
 | `Controlled` 合成材料与 d1/d2 basis | benchmark material/control adapter | 合成 truth、target、方向和扰动留在 benchmark；可复用 control-space sampling 才进入 operators/control API |
-| material static before/initial Stokes pointers | 已迁入 `InstantaneousStokesStateCapture` | 一次性 arm/accept、failure invalidation、RAII slot disconnect；initial-denormalized 输入仍由 caller 提供，fixture 的初始场规则不泛化 |
-| `Prototype::execute` 的反向编排 | 已迁入 `InstantaneousStokesWorkflow::evaluate_prepared_conservative_state` | 正式 prepared stage 集中 N^T/E^T/scaling、backend 与 typed controls；不另建 manager，默认 `run()`/Objective capability 接线仍待完成；保留原 ScopedSimulatorState/assembled view 职责 |
-| `PROTOTYPE_*` environment-only 物理配置 | 现有 `Adjoint` ParameterHandler 参数组 | 显式选择受支持 objective/control/backend；默认行为保持不变；非法组合明确拒绝 |
+| material static before/initial Stokes pointers | 已迁入 `InstantaneousStokesStateCapture` | 一次性 arm/accept、failure invalidation、RAII slot disconnect；native workflow 已从实际 current_linearization_point 与 last normalization adjustment 构建 initial-denormalized 输入，非零初压已验收 |
+| `Prototype::execute` 的反向编排 | 已迁入 `InstantaneousStokesWorkflow::evaluate_prepared_conservative_state` | 正式 prepared stage 集中 N^T/E^T/scaling、backend 与 typed controls；不另建 manager，第七批已接实际 `run()` native 分支及 Objective physical-seed capability；保留原 ScopedSimulatorState/assembled view 职责 |
+| `PROTOTYPE_*` environment-only 物理配置 | 现有 `Adjoint` ParameterHandler 参数组 | 已迁入实际 objective/backend/scaling 参数；控制空间为 typed P0 viscosity/CG1 density；默认行为不变，12 类非法组合明确拒绝 |
 | SciPy 两参数优化 | 保留 small independent benchmark；后续接现有 optimization 模块 | 不将 initial-temperature ROL control 直接重命名为 material control；保留独立 reference oracle |
 
 每批迁移只移动一个职责，先对比冻结版本的 value/VJP/residual，再移除重复实现。
@@ -54,3 +56,10 @@ adapter → workflow/参数 → optimizer。详细估计仍见 milestone_v1/PROD
 
 学习包直接从指定 parent/baseline commit 导出源码，与当前 working-tree 迁移解耦。
 因此可以先完成历史教学材料，也可以在不改冻结版本的情况下开展后续工程整理。
+
+## 本轮状态
+
+前六批算子正式化以及第七批参数/工作流接线均已完成并保留逐批证据。下一阶段是
+material-specific parameter pullback、通用 optimizer、distributed shell backend 与统一回归入口，
+不再把这些项目描述为已完成，也不将已延后 forward 研究列为当前前置条件。
+本轮未删除未经归档验证的历史输出或独立 numerical oracle。

@@ -49,6 +49,7 @@ namespace aspect
   namespace Adjoint
   {
     struct ConservativeCBFControlGradients;
+    struct PreparedConservativeAdjointResult;
     template<int dim> class Q1DensityControl;
     /**
      * Simulator-facing facade for adjoint workflows.
@@ -185,6 +186,9 @@ namespace aspect
         get_kernels() const;
 
         /** Typed CG1-density/P0-viscosity result; never reinterpret it as P0 rho. */
+        std::vector<std::string> get_native_conservative_objective_names() const;
+        const PreparedConservativeAdjointResult &get_native_conservative_result(const std::string &objective_name) const;
+        const Q1DensityControl<dim> &get_native_conservative_density_space() const;
         const ConservativeCBFControlGradients &get_conservative_cbf_gradients() const;
         const Q1DensityControl<dim> &get_conservative_cbf_density_space() const;
 
@@ -455,6 +459,10 @@ namespace aspect
          * ordinary read-only simulator queries.
          */
         Simulator<dim> *simulator;
+        bool use_serial_native_stokes=false,frozen_native_material_state=false;
+        double native_pressure_scaling=1.0;
+        std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> native_conservative_results;
+        mutable std::shared_ptr<Q1DensityControl<dim>> native_conservative_density_space;
         Objective::Manager<dim> objective_manager;
         StokesTermInventory stokes_assembler_inventory;
         Diagnostics::Manager<dim> diagnostics_manager;

@@ -18,6 +18,8 @@
 #include <aspect/adjoint/operators/conservative_stokes_controls.h>
 #include <aspect/adiabatic_conditions/function.h>
 #include <aspect/geometry_model/box.h>
+#include <aspect/geometry_model/spherical_shell.h>
+#include <aspect/boundary_velocity/interface.h>
 #include <aspect/simulator/solver/stokes_block.h>
 #include <boost/signals2/connection.hpp>
 #include <cmath>
@@ -35,8 +37,9 @@ namespace aspect
     template <int dim>
     InstantaneousStokesWorkflow<dim>::InstantaneousStokesWorkflow(
       Simulator<dim> &simulator_object,
-      Objective::Manager<dim> &objectives)
+      Objective::Manager<dim> &objectives,bool serial,bool frozen,double fixed_scaling)
       :
+      serial_native(serial),frozen_material(frozen),fixed_pressure_scaling(fixed_scaling),
       simulator(simulator_object),
       objective_manager(objectives)
     {
@@ -44,6 +47,27 @@ namespace aspect
     }
 
 
+
+    template<int dim> void InstantaneousStokesWorkflow<dim>::declare_parameters(ParameterHandler &prm)
+    {
+      prm.enter_subsection("Adjoint");prm.enter_subsection("Instantaneous Stokes");
+      prm.declare_entry("Backend","existing",Patterns::Selection("existing|serial native conservative"),
+                        "Existing workflows remain default. Explicit serial native conservative selects the bounded frozen-coefficient shell material-control workflow.");
+      prm.declare_entry("Pressure scaling","1",Patterns::Double(0),"Fixed positive pressure scaling for serial native conservative; existing backend is unaffected.");
+      prm.declare_entry("Frozen material state dependencies","false",Patterns::Bool(),
+                        "Explicitly acknowledge fixed mesh, instantaneous frozen material dependencies for serial native conservative. No nonlinear or time-dependent adjoint is enabled.");
+      prm.leave_subsection();prm.leave_subsection();
+    }
+    template<int dim> std::tuple<bool,bool,double> InstantaneousStokesWorkflow<dim>::parse_parameters(ParameterHandler &prm)
+    {
+      prm.enter_subsection("Adjoint");prm.enter_subsection("Instantaneous Stokes");
+      const bool serial=prm.get("Backend")=="serial native conservative",frozen=prm.get_bool("Frozen material state dependencies");
+      const double scaling=prm.get_double("Pressure scaling");
+      prm.leave_subsection();prm.leave_subsection();
+      AssertThrow(std::isfinite(scaling) && scaling>0,ExcMessage("Native pressure scaling must be positive and finite."));
+      AssertThrow(!serial || frozen,ExcMessage("Serial native conservative requires explicit Frozen material state dependencies = true."));
+      return {serial,frozen,scaling};
+    }
 
     template<int dim>
     PreparedConservativeAdjointResult InstantaneousStokesWorkflow<dim>::evaluate_prepared_conservative_state(
@@ -65,6 +89,7 @@ namespace aspect
       auto current=pre;current=capture.get_solution();
       auto replay=normalization.forward(pre);replay-=current;
       PreparedConservativeAdjointResult result;
+      result.accepted_snapshots=capture.accepted_snapshots();
       result.normalization_replay_error=replay.l2_norm();
       AssertThrow(result.normalization_replay_error<=128*std::numeric_limits<double>::epsilon()*(1+current.l2_norm()),
                   ExcMessage("Prepared adjoint state no longer matches native normalization of its capture."));
@@ -83,6 +108,7 @@ namespace aspect
                       ExcMessage("Prepared weighted representative needs a positive pressure-mass pairing."));
           mean/=mass_sum;
         }
+      result.algebraic_seed=rhs;
       result.transpose=solver.solve_serial_conservative_transpose(rhs,mean,result.solution);
       ConservativeCBFControls<dim> controls(simulator);
       result.gradients=controls.evaluate(result.solution,paths);
@@ -115,6 +141,41 @@ namespace aspect
     void
     InstantaneousStokesWorkflow<dim>::validate_setup() const
     {
+      if(serial_native)
+        {
+          const auto &p=this->get_parameters();const auto &intro=this->introspection();
+          AssertThrow(frozen_material && dim==3 && Utilities::MPI::n_mpi_processes(this->get_mpi_communicator())==1
+                      && p.use_conservative_reference_density_discretization
+                      && p.nonlinear_solver==Parameters<dim>::NonlinearSolver::no_Advection_adjoint_Stokes
+                      && typeid(this->get_geometry_model())==typeid(GeometryModel::SphericalShell<dim>)
+                      && typeid(this->get_adiabatic_conditions())==typeid(AdiabaticConditions::Function<dim>)
+                      && !p.mesh_deformation_enabled && !p.use_bfbt && !p.include_melt_transport
+                      && !p.use_locally_conservative_discretization && !p.use_equal_order_interpolation_for_stokes
+                      && !p.enable_elasticity && !p.enable_additional_stokes_rhs && !p.enable_prescribed_dilation
+                      && p.material_averaging==MaterialModel::MaterialAveraging::none
+                      && intro.block_indices.velocities==0 && intro.block_indices.pressure==1
+                      && this->get_fe().base_element(intro.base_elements.velocities).degree==2
+                      && this->get_fe().base_element(intro.base_elements.pressure).degree==1
+                      && this->get_timestep_number()==0,
+                      ExcMessage("Serial native conservative admits only the instantaneous serial native 3D Q2/Q1 shell, independent Function reference profile, assembled unaveraged frozen coefficients and standard pressure mass."));
+          const auto top=this->get_geometry_model().translate_symbolic_boundary_name_to_id("top"),bottom=this->get_geometry_model().translate_symbolic_boundary_name_to_id("bottom");
+          const std::set<types::boundary_id> closed={top,bottom};
+          AssertThrow(this->get_geometry_model().get_periodic_boundary_pairs().empty()
+                      && this->get_geometry_model().get_used_boundary_indicators()==closed
+                      && this->get_boundary_velocity_manager().get_zero_boundary_velocity_indicators()==closed,
+                      ExcMessage("Serial native conservative requires closed impermeable no-slip top/bottom boundaries."));
+          const auto dependence=this->get_material_model().get_model_dependence();
+          const auto state=MaterialModel::NonlinearDependence::pressure|MaterialModel::NonlinearDependence::strain_rate;
+          AssertThrow(dependence.viscosity!=MaterialModel::NonlinearDependence::uninitialized
+                      && dependence.density!=MaterialModel::NonlinearDependence::uninitialized
+                      && (dependence.viscosity & state)==0 && (dependence.density & state)==0,
+                      ExcMessage("Serial native conservative rejects Stokes-state-dependent viscosity/density laws."));
+          AssertThrow(!objective_manager.get_active_plugins().empty(),ExcMessage("Native conservative needs selected objectives."));
+          for(const auto &objective:objective_manager.get_active_plugins())
+            AssertThrow(dynamic_cast<const Objective::NativeConservativeInterface<dim>*>(objective.get())!=nullptr,
+                        ExcMessage("Selected objective lacks native conservative physical-seed capability."));
+          return;
+        }
       using MassConservation =
         typename Parameters<dim>::Formulation::MassConservation;
       const std::vector<std::string> &objective_names =
@@ -194,14 +255,65 @@ namespace aspect
 
 
 
+    template<int dim> void InstantaneousStokesWorkflow<dim>::run_native(
+      std::vector<std::unique_ptr<ObjectiveResult>> &objectives,
+      std::vector<std::unique_ptr<AdjointState>> &adjoints,KernelRepository<dim> &kernels,
+      std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> &outputs)
+    {
+      outputs.clear();objectives.clear();adjoints.clear();kernels=KernelRepository<dim>();
+      InstantaneousStokesStateCapture<dim> capture(simulator);
+      LinearAlgebra::BlockVector initial(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());
+      initial=simulator.current_linearization_point;
+      // Match the native initial guess in solve_stokes(), without assuming a
+      // zero adiabatic pressure or substituting the surface-pressure target.
+      simulator.denormalize_pressure(simulator.last_pressure_normalization_adjustment,initial);
+      capture.arm(initial);
+      boost::signals2::scoped_connection scaling_observer=this->get_signals().modify_pressure_scaling.connect(
+        [this](double,double,double){return fixed_pressure_scaling;});
+      simulator.assemble_and_solve_stokes();
+      scaling_observer.disconnect();
+      AssertThrow(capture.ready(),ExcMessage("Native conservative forward solve was not accepted."));
+      prepare_required_forward_postprocessors();
+      const auto evaluations=objective_manager.evaluate_native_conservative_objectives();
+      std::vector<std::unique_ptr<ObjectiveResult>> accepted_objectives;
+      std::vector<std::unique_ptr<AdjointState>> accepted_adjoints;
+      std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> accepted_outputs;
+      KernelRepository<dim> accepted_kernels;bool first=true;
+      for(const auto &evaluation:evaluations)
+        {
+          auto prepared=std::make_shared<PreparedConservativeAdjointResult>(evaluate_prepared_conservative_state(
+            simulator,capture,evaluation.seed.physical_state,evaluation.seed.direct_paths,true));
+          auto objective=std::make_unique<ObjectiveResult>();objective->objective_name=evaluation.objective_name;
+          objective->value=evaluation.value;objective->right_hand_side=prepared->algebraic_seed;
+          auto adjoint=std::make_unique<AdjointState>();adjoint->objective_name=evaluation.objective_name;adjoint->solution=prepared->solution;
+          if(first){accepted_kernels.set_cell_volumes(prepared->gradients.volumes);first=false;}
+          auto riesz=prepared->gradients.additive_viscosity_dual;
+          for(const auto &cell:this->get_dof_handler().active_cell_iterators())if(cell->is_locally_owned())
+            {const auto e=cell->active_cell_index();AssertThrow(prepared->gradients.volumes[e]>0,ExcMessage("Zero native P0 control volume."));riesz[e]/=prepared->gradients.volumes[e];}
+          accepted_kernels.add_contribution({evaluation.objective_name,"native conservative total P0 viscosity",PhysicalProperty::viscosity},riesz);
+          accepted_objectives.push_back(std::move(objective));accepted_adjoints.push_back(std::move(adjoint));
+          accepted_outputs.emplace(evaluation.objective_name,std::move(prepared));
+        }
+      objectives=std::move(accepted_objectives);adjoints=std::move(accepted_adjoints);outputs=std::move(accepted_outputs);kernels=std::move(accepted_kernels);
+      // All direct paths were already sampled into typed controls. Do not call
+      // legacy add_direct_kernel_contributions() and double-count them or
+      // reinterpret the CG1 density covector as a P0 kernel.
+    }
+
     template <int dim>
     void
     InstantaneousStokesWorkflow<dim>::run(
       std::vector<std::unique_ptr<ObjectiveResult>> &objective_results,
       std::vector<std::unique_ptr<AdjointState>> &adjoint_states,
-      KernelRepository<dim> &kernels)
+      KernelRepository<dim> &kernels,
+      std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> *native_results)
     {
       validate_setup();
+      if(serial_native)
+        {
+          AssertThrow(native_results!=nullptr,ExcMessage("Native workflow requires its typed result repository."));
+          run_native(objective_results,adjoint_states,kernels,*native_results);return;
+        }
 
       // The steady computation graph is
       //

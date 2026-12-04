@@ -10,7 +10,7 @@ namespace aspect
   {
     /** Positive-seed conservative CBF objective, gated independently of legacy
      * dynamic topography. Its density control is explicitly CG1; eta is P0. */
-    template<int dim> class ConservativeCBFMisfit : public Objective::Interface<dim>,public Objective::InstantaneousInterface<dim>
+    template<int dim> class ConservativeCBFMisfit : public Objective::Interface<dim>,public Objective::InstantaneousInterface<dim>,public Objective::NativeConservativeInterface<dim>
     {
       public:
         ConservativeCBFMisfit();
@@ -20,6 +20,7 @@ namespace aspect
         std::set<std::string> required_forward_postprocessors() const override;
         void assemble_adjoint_right_hand_side(LinearAlgebra::BlockVector &rhs) const override;
         void add_direct_kernel_contributions(const std::string &,KernelRepository<dim> &) const override {}
+        Objective::NativeConservativeSeed<dim> native_conservative_seed() const override;
         void finalize_controls(const LinearAlgebra::BlockVector &positive_adjoint) const;
         const ConservativeCBFControlGradients &gradients() const;
         const Q1DensityControl<dim> &density_space() const;
