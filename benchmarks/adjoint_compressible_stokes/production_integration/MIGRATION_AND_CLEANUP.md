@@ -3,7 +3,9 @@
 本次需求允许考虑将 experimental functionality 逐步正式化，并整理测试/运行目录。
 冻结 tag 和原始证据仍保留；下表是实际源码与目录核查后的迁移清单。
 第一批现已完成 normalization 算子的正式化和迁移等价性验收，见
-[本批报告](normalization/README.md)。其余项仍为迁移清单，不将清单本身视为集成完成。
+[第一批报告](normalization/README.md)。第二批将球壳 native CBF VJP 归入已有
+`ConservativeCBF`，见 [CBF 迁移报告](cbf/README.md)。Geoid composition、backend/control、
+workflow/参数及 optimizer 仍为迁移清单，不将清单本身视为集成完成。
 清理仅涉及经过完整逐文件校验的重复展开数据/assembled tar，见 `CLEANUP_RESULT.json`。
 
 ## 沿用已有模块
@@ -11,7 +13,7 @@
 | 临时实现 | 归入已有职责 | 迁移要求 |
 |---|---|---|
 | `NativePressureNormalization` benchmark wrapper | `adjoint/operators`；复用 `StokesAdjointSolver::pressure_mean_functional` | 保留 native N、JVP/VJP 和 physical/algebraic 约定；不改 Simulator normalization |
-| `NativeCBFPrototype::apply` | 现有 CBF operator / typed `CBFMaterialCovectors` | actual writer map、mass inverse、mean、state/direct material paths 拆为可复用实现；不得引入新的 curved forward recovery |
+| `NativeCBFPrototype::apply` | 已迁入现有 `ConservativeCBF` / typed `CBFMaterialCovectors` | 球壳 actual writer map、mass inverse、mean、state/direct material paths 已正式化；测试 adapter 仅分发，错误 mutation oracle 保留在 benchmark；未引入新的 curved forward recovery |
 | `Prototype::geoid` | 现有 geoid objective + harmonics/DensityGeoidOperator | volume/surface/CMB seed 合并，face-average-density direct path 保留；不拿旧 cell-average kernel 冒充 CG1 dual |
 | plugin dense transpose / weighted-mass correction | 现有 `StokesAdjointSolver` 的受限 backend 接口 | 与 distributed Cartesian backend 分开 admission；保留 raw/augmented diagnostics；scalar eta correction 需变为完整 typed control covector后再支持高维 viscosity optimization |
 | `Controlled` 合成材料与 d1/d2 basis | benchmark material/control adapter | 合成 truth、target、方向和扰动留在 benchmark；可复用 control-space sampling 才进入 operators/control API |

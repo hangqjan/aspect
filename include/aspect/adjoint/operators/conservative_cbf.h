@@ -25,6 +25,8 @@ namespace aspect
       double exterior_density_dual=0;
       double maximum_total_density_trace_range=0;
       double minimum_active_mass=0;
+      /** Maximum native nodal replay discrepancy (shell write-map audit). */
+      double native_replay_error=0;
       unsigned int unique_support_nodes=0;
     };
     template<int dim> class ConservativeCBF : public SimulatorAccess<dim>
@@ -34,9 +36,17 @@ namespace aspect
         /** bar_h is an owned full-system nodal dual in temperature components.
          * Reads the actual native CBF cache. Rejects inconsistent total density
          * traces; P0/DG density-denominator controls are not supplied by this API.
+         * Native Box keeps its validated Cartesian path. Uniform native shells
+         * replay the actual insert writer map at a fixed MPI partition; no
+         * cross-partition invariance is promised. Top/bottom cell layers must
+         * be distinct. Mesh, mapping, material dependencies and gravity are
+         * frozen; the native postprocessor cache must match the current state.
          * No projection or forward/cache mutation is performed. */
         ConservativeCBFResult<dim> apply(const LinearAlgebra::BlockVector &bar_h,
                                          Postprocess::DynamicTopographyBoundary boundary) const;
+      private:
+        ConservativeCBFResult<dim> apply_native_shell(const LinearAlgebra::BlockVector &bar_h,
+                                                      Postprocess::DynamicTopographyBoundary boundary) const;
     };
   }
 }
