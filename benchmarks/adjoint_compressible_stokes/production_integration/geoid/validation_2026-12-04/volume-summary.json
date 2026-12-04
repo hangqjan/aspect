@@ -1,0 +1,55 @@
+{
+  "base": {
+    "objective": 0.0040265183057739675,
+    "eta": 0,
+    "log_eta": 0,
+    "rho": -0.004173628333750151,
+    "rho2": -0.005850467536529927,
+    "mixed": -0.004173628333750151,
+    "primal_estimated": 1.7131470084697798e-13,
+    "primal_tolerance": 3.0457400701916697e-13,
+    "primal_pre_true": 1.713108223624255e-13,
+    "primal_post_true": 0.0001081029471424957,
+    "transpose_augmented_true": 0,
+    "transpose_raw_true": 0,
+    "rhs_compatibility": 0,
+    "gauge_multiplier": 0,
+    "folder": "/tmp/aspect-integration-p3/volume/0001-volume-base"
+  },
+  "rows": [
+    {
+      "direction": "rho",
+      "gradient": -0.004173628333750151,
+      "fd": -0.004173628333747469,
+      "error": 2.6818824938601438e-15,
+      "remainders": [
+        1.884902801220834e-05,
+        4.712257003043377e-06,
+        1.1780642507974734e-06
+      ],
+      "orders": [
+        2.000000000002666,
+        1.999999999955143
+      ],
+      "passed": true
+    },
+    {
+      "direction": "mixed",
+      "gradient": -0.004173628333750151,
+      "fd": -0.004173628333747469,
+      "error": 2.6818824938601438e-15,
+      "remainders": [
+        1.884902801220834e-05,
+        4.712257003043377e-06,
+        1.1780642507974734e-06
+      ],
+      "orders": [
+        2.000000000002666,
+        1.999999999955143
+      ],
+      "passed": true
+    }
+  ],
+  "eta_objective_difference": 0.0,
+  "checks_passed": true
+}

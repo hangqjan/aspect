@@ -4,6 +4,7 @@
 #include <aspect/material_model/simple.h>
 #include <aspect/adjoint/operators/conservative_cbf_controls.h>
 #include <aspect/adjoint/operators/density_geoid_operator.h>
+#include <aspect/adjoint/operators/conventional_geoid_operator.h>
 #include <aspect/postprocess/geoid.h>
 #include <aspect/postprocess/boundary_densities.h>
 #include <aspect/adjoint/core/simulator_state.h>
@@ -190,15 +191,13 @@ namespace
         Observation result;result.state=owned();result.state=0;
         const auto mode=option("PROTOTYPE_OBJECTIVE","full geoid");
         const bool surface=mode!="CMB geoid" && mode!="volume geoid",cmb=mode!="surface geoid" && mode!="volume geoid";
-        const auto &intro=this->introspection();const auto &fe=this->get_fe();
-        const auto &h=this->get_postprocess_manager().template get_matching_active_plugin<DynamicTopography<dim>>().topography_vector();
-        const auto &density=this->get_postprocess_manager().template get_matching_active_plugin<BoundaryDensities<dim>>();
-        const double contrasts[2]={density.density_at_top()-1,3-density.density_at_bottom()};
-        auto total=compute_density_geoid_harmonics(*this,2,4,1,1);
-        std::vector<SphericalHarmonicCoefficients> boundary;
-        boundary.push_back(compute_surface_topography_geoid_harmonics(*this,h,2,4,1,1,contrasts[0]));
-        boundary.push_back(compute_cmb_topography_geoid_harmonics(*this,h,2,4,1,.5,1,contrasts[1]));
-        for(unsigned int i=0;i<total.size();++i){if(surface){total.cosine(i)+=boundary[0].cosine(i);total.sine(i)+=boundary[0].sine(i);}if(cmb){total.cosine(i)+=boundary[1].cosine(i);total.sine(i)+=boundary[1].sine(i);}}
+        aspect::Adjoint::ConventionalGeoidConfiguration config;
+        config.minimum_degree=2;config.maximum_degree=4;
+        config.reference_radius=1;config.cmb_radius=.5;config.surface_gravity=1;
+        config.density_above=1;config.density_below=3;
+        config.include_surface=surface;config.include_cmb=cmb;
+        aspect::Adjoint::ConventionalGeoidOperator<dim> geoid_operator(this->get_simulator(),config);
+        const auto &total=geoid_operator.coefficients();
         // The native postprocessor is an independent forward reference; its
         // PRM contribution switches must match this objective.
         const auto &reference=this->get_postprocess_manager().template get_matching_active_plugin<Geoid<dim>>();
@@ -217,35 +216,15 @@ namespace
             result.value+=.5*(c*c+s*s);seed.cosine(i)=c/aspect::constants::big_g;seed.sine(i)=s/aspect::constants::big_g;
           }
         if(!derivatives)return result;
-        Path direct;
-        aspect::Adjoint::DensityGeoidOperator<dim> volume(this->get_simulator());
-        volume.for_each_density_covector(seed,1,1,[&](const auto &cell,const auto &points,const auto &dual)
-          {aspect::Adjoint::CBFMaterialCovectors<dim> sample;sample.cell=cell;sample.volume_points=points;sample.volume_density=dual;sample.viscosity.resize(points.size(),0);direct.material.push_back(std::move(sample));});
+        auto covectors=geoid_operator.vjp(seed);
         for(unsigned int b=0;b<2;++b)if(b ? cmb:surface)
           {
-            auto hseed=b ? compute_cmb_topography_geoid_transpose(seed,1,.5,1,contrasts[b]):compute_surface_topography_geoid_transpose(seed,1,1,contrasts[b]);
-            auto nodal=owned();begin_add(nodal);double contrast_dual=0;
-            for(unsigned int i=0;i<seed.size();++i)contrast_dual+=(seed.cosine(i)*boundary[b].cosine(i)+seed.sine(i)*boundary[b].sine(i))/contrasts[b];
-            const auto id=this->get_geometry_model().translate_symbolic_boundary_name_to_id(b ? "bottom":"top");
-            QGauss<dim-1> quadrature(intro.polynomial_degree.temperature);
-            FEFaceValues<dim> face(this->get_mapping(),fe,quadrature,update_values|update_quadrature_points|update_JxW_values);
-            FEFaceValues<dim> average(this->get_mapping(),fe,intro.face_quadratures.temperature,update_quadrature_points|update_JxW_values);
-            double area=0;
-            for(const auto &cell:this->get_dof_handler().active_cell_iterators())if(cell->is_locally_owned())for(const auto f:cell->face_indices())if(cell->at_boundary(f) && cell->face(f)->boundary_id()==id)
-              {
-                face.reinit(cell,f);average.reinit(cell,f);Vector<double> local(fe.dofs_per_cell);
-                for(unsigned int q=0;q<quadrature.size();++q){const auto spherical=aspect::Utilities::Coordinates::cartesian_to_spherical_coordinates(face.quadrature_point(q));const double value=hseed.evaluate(spherical[2],spherical[1]);for(unsigned int i=0;i<fe.dofs_per_cell;++i)local[i]+=value*face[intro.extractors.temperature].value(i,q)*face.JxW(q);}
-                cell->distribute_local_to_global(local,nodal);for(unsigned int q=0;q<average.n_quadrature_points;++q)area+=average.JxW(q);
-              }
-            nodal.compress(VectorOperation::add);area=Utilities::MPI::sum(area,this->get_mpi_communicator());
-            aspect::Adjoint::NativeCBFPrototype<dim> cbf(this->get_simulator());auto path=cbf.apply(nodal,b ? DynamicTopographyBoundary::cmb:DynamicTopographyBoundary::surface,omit_compressible);
+            aspect::Adjoint::NativeCBFPrototype<dim> cbf(this->get_simulator());
+            auto path=cbf.apply(covectors.topography[b],b ? DynamicTopographyBoundary::cmb:DynamicTopographyBoundary::surface,omit_compressible);
             if(omit_denominator)for(auto &sample:path.material)std::fill(sample.support_density.begin(),sample.support_density.end(),0);
             result.state+=path.physical_state_dual;result.paths.push_back(std::move(path));
-            // Native geoid contrasts use the native face-average material
-            // density, a distinct path from the CBF nodal denominator.
-            for(const auto &cell:this->get_dof_handler().active_cell_iterators())if(cell->is_locally_owned())for(const auto f:cell->face_indices())if(cell->at_boundary(f) && cell->face(f)->boundary_id()==id)
-              {average.reinit(cell,f);aspect::Adjoint::CBFMaterialCovectors<dim> sample;sample.cell=cell;sample.support_points=average.get_quadrature_points();for(unsigned int q=0;q<average.n_quadrature_points;++q)sample.support_density.push_back((b ? -1:1)*contrast_dual*average.JxW(q)/area);direct.material.push_back(std::move(sample));}
           }
+        Path direct;direct.material=std::move(covectors.material);
         result.paths.push_back(std::move(direct));return result;
       }
       LA::BlockVector direction(bool pressure,bool constant=false) const
