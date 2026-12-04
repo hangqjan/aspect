@@ -1,0 +1,92 @@
+[
+  {
+    "objective": "surface topography",
+    "control": "eta",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "surface topography",
+    "control": "rho",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "surface topography",
+    "control": "mixed",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "CMB topography",
+    "control": "eta",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "CMB topography",
+    "control": "rho",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "CMB topography",
+    "control": "mixed",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "mixed topography",
+    "control": "eta",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "mixed topography",
+    "control": "rho",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "mixed topography",
+    "control": "mixed",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "surface geoid",
+    "control": "eta",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "surface geoid",
+    "control": "rho",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "surface geoid",
+    "control": "mixed",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "eta",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "rho",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "mixed",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "full geoid",
+    "control": "eta",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "full geoid",
+    "control": "rho",
+    "bitwise_equal_to_batch5": true
+  },
+  {
+    "objective": "full geoid",
+    "control": "mixed",
+    "bitwise_equal_to_batch5": true
+  }
+]

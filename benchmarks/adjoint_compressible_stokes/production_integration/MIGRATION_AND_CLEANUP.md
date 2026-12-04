@@ -8,7 +8,9 @@
 `adjoint/operators`，见 [geoid 迁移报告](geoid/README.md)。第四批将 bounded serial transpose
 迁入已有 `StokesAdjointSolver`，见 [backend 迁移报告](backend/README.md)。第五批将已有 partial
 representative viscosity 修正归入 typed P0 control covectors，见 [control 迁移报告](representative/README.md)。
-State capture/context lifetime、workflow/参数及 optimizer 仍为迁移清单；geoid objective 的正式 workflow 接线也尚未完成。
+第六批新增 accepted-state RAII capture，并将 prepared reverse stage 归入既有 workflow，见
+[state/workflow 迁移报告](workflow/README.md)。默认 `run()` 的 initial-context provider、objective
+physical-seed capability、参数及 optimizer 仍待接线；不将 prepared stage 视为完整 production admission。
 清理仅涉及经过完整逐文件校验的重复展开数据/assembled tar，见 `CLEANUP_RESULT.json`。
 
 ## 沿用已有模块
@@ -21,7 +23,8 @@ State capture/context lifetime、workflow/参数及 optimizer 仍为迁移清单
 | plugin dense transpose | 已迁入 `StokesAdjointSolver::solve_serial_conservative_transpose` | 显式 bounded serial backend，与 distributed Cartesian backend 分开 admission；保留 raw/augmented diagnostics 和 3500-free-DoF pre-allocation guard；未接默认 workflow |
 | weighted-mass representative correction | 已迁入 `ConservativeCBFControls::weighted_representative_viscosity_vjp` | 既有 partial correction 返回完整 cell-coordinate additive/log-viscosity dual；多方向 FD/Taylor 已验收；state capture、通用 optimizer 仍待接线，不开展 generalized representative pullback |
 | `Controlled` 合成材料与 d1/d2 basis | benchmark material/control adapter | 合成 truth、target、方向和扰动留在 benchmark；可复用 control-space sampling 才进入 operators/control API |
-| `Prototype::execute` 的总编排 | `InstantaneousStokesWorkflow` + `Objective::Manager` | 不另建平行 manager；保持 `ScopedSimulatorState` 与 `AssembledStokesLinearization` 的现有职责和 lifetime |
+| material static before/initial Stokes pointers | 已迁入 `InstantaneousStokesStateCapture` | 一次性 arm/accept、failure invalidation、RAII slot disconnect；initial-denormalized 输入仍由 caller 提供，fixture 的初始场规则不泛化 |
+| `Prototype::execute` 的反向编排 | 已迁入 `InstantaneousStokesWorkflow::evaluate_prepared_conservative_state` | 正式 prepared stage 集中 N^T/E^T/scaling、backend 与 typed controls；不另建 manager，默认 `run()`/Objective capability 接线仍待完成；保留原 ScopedSimulatorState/assembled view 职责 |
 | `PROTOTYPE_*` environment-only 物理配置 | 现有 `Adjoint` ParameterHandler 参数组 | 显式选择受支持 objective/control/backend；默认行为保持不变；非法组合明确拒绝 |
 | SciPy 两参数优化 | 保留 small independent benchmark；后续接现有 optimization 模块 | 不将 initial-temperature ROL control 直接重命名为 material control；保留独立 reference oracle |
 

@@ -11,11 +11,75 @@
 
 #include <aspect/adjoint/core/simulator_state.h>
 #include <aspect/simulator.h>
+#include <cmath>
 
 namespace aspect
 {
   namespace Adjoint
   {
+    template<int dim>
+    InstantaneousStokesStateCapture<dim>::InstantaneousStokesStateCapture(Simulator<dim> &simulator)
+    {
+      this->initialize_simulator(simulator);
+      observer=this->get_signals().post_stokes_solver.connect(
+        [this](const SimulatorAccess<dim> &,unsigned int,unsigned int,const SolverControl &cheap,const SolverControl &expensive)
+        {
+          if(!armed)return;
+          armed=false;captured=false;
+          const auto &control=expensive.last_check()==SolverControl::success ? expensive:cheap;
+          if(control.last_check()!=SolverControl::success)return;
+          estimate=control.last_value();tolerance=control.tolerance();scaling=this->get_pressure_scaling();
+          AssertThrow(std::isfinite(estimate) && std::isfinite(tolerance) && tolerance>=0
+                      && std::isfinite(scaling) && scaling>0,
+                      ExcMessage("Accepted instantaneous Stokes signal has invalid diagnostics."));
+          // Initialization can precede assignment of the first timestep and
+          // nonlinear-iteration counters. Bind validity to the accepted solve,
+          // not to those pre-loop sentinel values at arm().
+          time=this->get_time();timestep=this->get_timestep_number();nonlinear_iteration=this->get_nonlinear_iteration();
+          accepted=this->get_solution();captured=true;++snapshots;
+        });
+    }
+
+    template<int dim>
+    void InstantaneousStokesStateCapture<dim>::arm(const Vector &state)
+    {
+      const auto &partition=this->introspection().index_sets.system_partitioning;
+      bool valid=state.n_blocks()==partition.size();
+      if(valid)for(unsigned int b=0;b<partition.size();++b)
+        {
+          valid=valid && !state.block(b).has_ghost_elements() && state.block(b).locally_owned_elements()==partition[b];
+          for(const auto i:state.block(b).locally_owned_elements())valid=valid && std::isfinite(state.block(b)[i]);
+        }
+      AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid),this->get_mpi_communicator())==1,
+                  ExcMessage("Initial Stokes capture requires a finite owned full-system physical vector."));
+      captured=false;armed=false;
+      initial=state;accepted.reinit(partition,this->get_mpi_communicator());
+      time=this->get_time();timestep=this->get_timestep_number();nonlinear_iteration=this->get_nonlinear_iteration();
+      mode=this->get_parameters().pressure_normalization;target=this->get_parameters().surface_pressure;
+      armed=true;
+    }
+    template<int dim> void InstantaneousStokesStateCapture<dim>::disarm(){armed=false;captured=false;}
+    template<int dim> bool InstantaneousStokesStateCapture<dim>::ready() const{return captured;}
+    template<int dim> unsigned int InstantaneousStokesStateCapture<dim>::accepted_snapshots() const{return snapshots;}
+    template<int dim> void InstantaneousStokesStateCapture<dim>::validate_ready() const
+    {
+      bool valid=captured && initial.size()==this->get_dof_handler().n_dofs()
+                 && this->get_time()==time && this->get_timestep_number()==timestep
+                 && this->get_nonlinear_iteration()==nonlinear_iteration
+                 && this->get_parameters().pressure_normalization==mode
+                 && this->get_parameters().surface_pressure==target;
+      const auto &partition=this->introspection().index_sets.system_partitioning;
+      valid=valid && accepted.n_blocks()==partition.size();
+      if(valid)for(unsigned int b=0;b<partition.size();++b)
+        valid=valid && accepted.block(b).locally_owned_elements()==partition[b];
+      AssertThrow(valid,ExcMessage("Instantaneous Stokes capture is missing, unsuccessful or stale; re-arm before the next primal solve."));
+    }
+    template<int dim> const typename InstantaneousStokesStateCapture<dim>::Vector &InstantaneousStokesStateCapture<dim>::initial_denormalized() const{validate_ready();return initial;}
+    template<int dim> const typename InstantaneousStokesStateCapture<dim>::Vector &InstantaneousStokesStateCapture<dim>::before_normalization() const{validate_ready();return accepted;}
+    template<int dim> double InstantaneousStokesStateCapture<dim>::estimated_residual() const{validate_ready();return estimate;}
+    template<int dim> double InstantaneousStokesStateCapture<dim>::requested_tolerance() const{validate_ready();return tolerance;}
+    template<int dim> double InstantaneousStokesStateCapture<dim>::pressure_scaling() const{validate_ready();return scaling;}
+
     template <int dim>
     ScopedSimulatorState<dim>::ScopedSimulatorState(Simulator<dim> &simulator_object)
       :
@@ -107,7 +171,9 @@ namespace aspect
 
 namespace aspect
 {
-#define INSTANTIATE(dim) template class Adjoint::ScopedSimulatorState<dim>;
+#define INSTANTIATE(dim) \
+  template class Adjoint::ScopedSimulatorState<dim>; \
+  template class Adjoint::InstantaneousStokesStateCapture<dim>;
   ASPECT_INSTANTIATE(INSTANTIATE)
 #undef INSTANTIATE
 }

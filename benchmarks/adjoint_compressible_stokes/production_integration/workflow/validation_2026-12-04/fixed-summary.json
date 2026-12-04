@@ -1,0 +1,164 @@
+[
+  {
+    "objective": "surface topography",
+    "result": {
+      "predictions": [
+        3.009876397741336,
+        -0.009845762550716638,
+        0.008381189277001815,
+        0.06453879374728337,
+        0.04738692106248667,
+        0.05309823456831041
+      ],
+      "finite_differences": [
+        3.009876397724875,
+        -0.009845762555249493,
+        0.00838118931201226,
+        0.06453879371204341,
+        0.047386921031566935,
+        0.05309823463417462
+      ],
+      "chi_state_mutation_gap": 1.67261787993904,
+      "chi_eta_mutation_gap": 0.023242418226940217,
+      "denominator_mutation_gap": 0.05507698691068763,
+      "actual_primal_state_used": false,
+      "checks_passed": true,
+      "folder": "/tmp/aspect-integration-p6/e2e/0001-fixed"
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "result": {
+      "predictions": [
+        1.073257045265864,
+        -0.0007666155076707415,
+        0.0019436466575096373,
+        0.2365644219448721,
+        0.23712395151211807,
+        0.058248720910056326
+      ],
+      "finite_differences": [
+        1.0732570452698376,
+        -0.0007666155016350372,
+        0.0019436466575095677,
+        0.23656442194458502,
+        0.23712395175456977,
+        0.05824872105902878
+      ],
+      "chi_state_mutation_gap": 0.450869826305599,
+      "chi_eta_mutation_gap": 0.10598785409036768,
+      "denominator_mutation_gap": 0.05960147889056746,
+      "actual_primal_state_used": false,
+      "checks_passed": true,
+      "folder": "/tmp/aspect-integration-p6/e2e/0002-fixed"
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "result": {
+      "predictions": [
+        3.394821932737973,
+        -0.007811972394706344,
+        0.008199208482913656,
+        0.3290544619569447,
+        0.3177195865582827,
+        0.10706722928988499
+      ],
+      "finite_differences": [
+        3.3948219326868085,
+        -0.007811972349558437,
+        0.008199208503811839,
+        0.32905446195330423,
+        0.31771958681481305,
+        0.10706722954612057
+      ],
+      "chi_state_mutation_gap": 1.7118763075684522,
+      "chi_eta_mutation_gap": 0.14345511764592767,
+      "denominator_mutation_gap": 0.1100756655375261,
+      "actual_primal_state_used": false,
+      "checks_passed": true,
+      "folder": "/tmp/aspect-integration-p6/e2e/0003-fixed"
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "result": {
+      "predictions": [
+        10.357734697200929,
+        -0.04718463775638067,
+        0.0008478793344207369,
+        0.49599383296694005,
+        0.44398738383245756,
+        0.1740022124390434
+      ],
+      "finite_differences": [
+        10.357734697219456,
+        -0.04718463774144865,
+        0.0008478792778987553,
+        0.495993832949626,
+        0.4439873838468777,
+        0.17400221251628875
+      ],
+      "chi_state_mutation_gap": 5.426525866903496,
+      "chi_eta_mutation_gap": 0.29319615488220924,
+      "denominator_mutation_gap": 0.10917468697394599,
+      "actual_primal_state_used": false,
+      "checks_passed": true,
+      "folder": "/tmp/aspect-integration-p6/e2e/0004-fixed"
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "result": {
+      "predictions": [
+        0.06315408646167277,
+        -1.4751822413781643e-05,
+        -4.259215668878211e-07,
+        0.01217406818302249,
+        0.012194750461814625,
+        0.008815159326095565
+      ],
+      "finite_differences": [
+        0.06315408646118473,
+        -1.4751822506597899e-05,
+        -4.2592136414998366e-07,
+        0.01217406818245295,
+        0.012194750468805247,
+        0.008815159338246281
+      ],
+      "chi_state_mutation_gap": 0.024322977368945606,
+      "chi_eta_mutation_gap": 0.005493226423990952,
+      "denominator_mutation_gap": 0.0027549950482087648,
+      "actual_primal_state_used": false,
+      "checks_passed": true,
+      "folder": "/tmp/aspect-integration-p6/e2e/0005-fixed"
+    }
+  },
+  {
+    "objective": "full geoid",
+    "result": {
+      "predictions": [
+        11.3317827664786,
+        -0.04728447265108732,
+        0.0008305633492412257,
+        0.7850330467023564,
+        0.7357117944274849,
+        0.2220750105017072
+      ],
+      "finite_differences": [
+        11.331782766466068,
+        -0.04728447262625223,
+        0.0008305633070193607,
+        0.7850330466907528,
+        0.7357117945638868,
+        0.22207501065851784
+      ],
+      "chi_state_mutation_gap": 5.919664909349388,
+      "chi_eta_mutation_gap": 0.4342274902721198,
+      "denominator_mutation_gap": 0.14964598140453594,
+      "actual_primal_state_used": false,
+      "checks_passed": true,
+      "folder": "/tmp/aspect-integration-p6/e2e/0006-fixed"
+    }
+  }
+]

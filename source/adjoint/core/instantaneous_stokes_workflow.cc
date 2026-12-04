@@ -11,6 +11,7 @@
 
 #include <aspect/adjoint/core/instantaneous_stokes_workflow.h>
 #include <aspect/adjoint/operators/stokes_adjoint_solver.h>
+#include <aspect/adjoint/operators/pressure_normalization.h>
 #include <aspect/postprocess/dynamic_topography.h>
 #include <aspect/adjoint/objective/velocity_misfit.h>
 #include <aspect/adjoint/objective/conservative_cbf_misfit.h>
@@ -42,6 +43,72 @@ namespace aspect
       this->initialize_simulator(simulator_object);
     }
 
+
+
+    template<int dim>
+    PreparedConservativeAdjointResult InstantaneousStokesWorkflow<dim>::evaluate_prepared_conservative_state(
+      Simulator<dim> &simulator,
+      const InstantaneousStokesStateCapture<dim> &capture,
+      const LinearAlgebra::BlockVector &physical_seed,
+      const std::vector<ConservativeCBFResult<dim>> &paths,
+      const bool weighted)
+    {
+      AssertThrow(&capture.get_simulator()==&simulator,
+                  ExcMessage("Prepared adjoint capture belongs to another simulator."));
+      const auto &pre=capture.before_normalization();
+      const auto &initial=capture.initial_denormalized();
+      StokesAdjointSolver<dim> solver(simulator);
+      const auto view=solver.assembled_linearization();
+      AssertThrow(view.pressure_scaling==capture.pressure_scaling(),
+                  ExcMessage("Prepared adjoint pressure scaling changed since capture."));
+      PressureNormalization<dim> normalization(simulator);
+      auto current=pre;current=capture.get_solution();
+      auto replay=normalization.forward(pre);replay-=current;
+      PreparedConservativeAdjointResult result;
+      result.normalization_replay_error=replay.l2_norm();
+      AssertThrow(result.normalization_replay_error<=128*std::numeric_limits<double>::epsilon()*(1+current.l2_norm()),
+                  ExcMessage("Prepared adjoint state no longer matches native normalization of its capture."));
+      auto rhs=normalization.vjp(physical_seed);
+      for(const auto &line:view.constraints.get_lines())
+        AssertThrow(line.entries.empty() && line.inhomogeneity==0,
+                    ExcMessage("Prepared serial adjoint requires homogeneous Dirichlet constraints."));
+      view.constraints.set_zero(rhs);rhs.block(1)*=view.pressure_scaling;
+      auto mean=solver.pressure_mean_functional();double mass_sum=1;
+      if(weighted)
+        {
+          auto one=mean;one=0;one.block(1)=1;mean=0;
+          capture.get_system_preconditioner_matrix().block(1,1).vmult(mean.block(1),one.block(1));
+          mass_sum=mean.block(1)*one.block(1);
+          AssertThrow(std::isfinite(mass_sum) && mass_sum>0,
+                      ExcMessage("Prepared weighted representative needs a positive pressure-mass pairing."));
+          mean/=mass_sum;
+        }
+      result.transpose=solver.solve_serial_conservative_transpose(rhs,mean,result.solution);
+      ConservativeCBFControls<dim> controls(simulator);
+      result.gradients=controls.evaluate(result.solution,paths);
+      result.representative.additive_viscosity.reinit(capture.get_triangulation().n_active_cells());
+      result.representative.log_viscosity.reinit(capture.get_triangulation().n_active_cells());
+      if(weighted)
+        {
+          auto delta=pre;delta-=initial;
+          result.representative_defect=mean*delta/view.pressure_scaling;
+          result.representative=controls.weighted_representative_viscosity_vjp(delta,mass_sum,result.transpose.gauge_multiplier);
+          result.gradients.additive_viscosity_dual+=result.representative.additive_viscosity;
+          result.gradients.log_viscosity_dual+=result.representative.log_viscosity;
+        }
+      const auto residual=[&](const LinearAlgebra::BlockVector &physical)
+      {
+        auto full=physical;full.block(1)/=view.pressure_scaling;view.constraints.set_zero(full);
+        LinearAlgebra::BlockVector x(view.partitioning,capture.get_mpi_communicator()),r(view.partitioning,capture.get_mpi_communicator());
+        x.block(0)=full.block(0);x.block(1)=full.block(1);
+        aspect::internal::StokesBlock(view.matrix).vmult(r,x);
+        for(unsigned int b=0;b<2;++b)r.block(b)-=view.right_hand_side.block(b);
+        return r.l2_norm();
+      };
+      result.primal_before_true=residual(pre);result.primal_after_true=residual(current);
+      result.primal_estimated=capture.estimated_residual();result.primal_tolerance=capture.requested_tolerance();
+      return result;
+    }
 
 
     template <int dim>

@@ -1,0 +1,20 @@
+{
+  "lifecycle": {
+    "checks_passed": true,
+    "cycles": 3,
+    "rejections": 12,
+    "signal_slots_preserved": true,
+    "primal_state_error": 0,
+    "rhs_error": 0,
+    "matrix_action_error": 0
+  },
+  "native": {
+    "checks_passed": true,
+    "rejections": 2,
+    "normalization_replay_error": 0,
+    "accepted_snapshots": 1,
+    "state_error": 0,
+    "rhs_error": 0,
+    "matrix_action_error": 0
+  }
+}

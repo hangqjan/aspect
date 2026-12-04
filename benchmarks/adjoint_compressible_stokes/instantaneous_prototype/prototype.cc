@@ -8,6 +8,7 @@
 #include <aspect/postprocess/geoid.h>
 #include <aspect/postprocess/boundary_densities.h>
 #include <aspect/adjoint/core/simulator_state.h>
+#include <aspect/adjoint/core/instantaneous_stokes_workflow.h>
 #include <aspect/simulator/solver/stokes_block.h>
 #include <deal.II/grid/grid_tools.h>
 #include <deal.II/lac/lapack_full_matrix.h>
@@ -40,9 +41,7 @@ namespace
   template<int dim> class Controlled : public aspect::MaterialModel::Simple<dim>
   {
     public:
-      inline static std::unique_ptr<LA::BlockVector> before_normalization;
-      inline static std::unique_ptr<LA::BlockVector> initial_denormalized;
-      inline static double estimated=0,tolerance=0;
+      std::unique_ptr<aspect::Adjoint::InstantaneousStokesStateCapture<dim>> capture;
       std::unique_ptr<aspect::Adjoint::Q1DensityControl<dim>> density;
       LA::Vector d1,d2,g1,g2;
       double epsilon=number("PROTOTYPE_EPSILON"),m1=number("PROTOTYPE_M1"),m2=number("PROTOTYPE_M2");
@@ -51,6 +50,7 @@ namespace
       void initialize() override
       {
         aspect::MaterialModel::Simple<dim>::initialize();deal_II_exceptions::suppress_stacktrace_in_exceptions();
+        capture=std::make_unique<aspect::Adjoint::InstantaneousStokesStateCapture<dim>>(const_cast<aspect::Simulator<dim>&>(this->get_simulator()));
         this->get_signals().post_set_initial_state.connect([this](const aspect::SimulatorAccess<dim> &)
         {
           density=std::make_unique<aspect::Adjoint::Q1DensityControl<dim>>(this->get_simulator());d1=density->vector();d2=density->vector();
@@ -59,14 +59,14 @@ namespace
           d1.compress(VectorOperation::insert);d2.compress(VectorOperation::insert);g1=density->ghosted(d1);g2=density->ghosted(d2);
           if(number("PROTOTYPE_INITIAL_PRESSURE")!=0)
             {LA::BlockVector initial(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());initial=this->get_solution();initial.block(1).add(number("PROTOTYPE_INITIAL_PRESSURE"));const_cast<LA::BlockVector&>(this->get_solution())=initial;const_cast<LA::BlockVector&>(this->get_old_solution())=initial;}
-          initial_denormalized=std::make_unique<LA::BlockVector>(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());*initial_denormalized=this->get_old_solution();
+          LA::BlockVector initial_denormalized(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());initial_denormalized=this->get_old_solution();
           // This fixture prescribes identically zero adiabatic pressure before
           // native initialization normalization. Assert that restricted contract.
-          for(const auto i:initial_denormalized->block(1).locally_owned_elements())AssertThrow(std::abs(initial_denormalized->block(1)[i]-this->get_parameters().surface_pressure-number("PROTOTYPE_INITIAL_PRESSURE"))<1e-12,ExcMessage("Initial pressure representative fixture changed."));
-          this->denormalize_pressure(this->get_parameters().surface_pressure,*initial_denormalized);
+          for(const auto i:initial_denormalized.block(1).locally_owned_elements())AssertThrow(std::abs(initial_denormalized.block(1)[i]-this->get_parameters().surface_pressure-number("PROTOTYPE_INITIAL_PRESSURE"))<1e-12,ExcMessage("Initial pressure representative fixture changed."));
+          this->denormalize_pressure(this->get_parameters().surface_pressure,initial_denormalized);
+          capture->arm(initial_denormalized);
         });
-        this->get_signals().post_stokes_solver.connect([](const aspect::SimulatorAccess<dim> &access,unsigned int,unsigned int,const SolverControl &cheap,const SolverControl &expensive)
-        {const auto &accepted=expensive.last_check()==SolverControl::success ? expensive:cheap;estimated=accepted.last_value();tolerance=accepted.tolerance();before_normalization=std::make_unique<LA::BlockVector>(access.introspection().index_sets.system_partitioning,access.get_mpi_communicator());*before_normalization=access.get_solution();});
+
       }
       void evaluate(const aspect::MaterialModel::MaterialModelInputs<dim> &in,aspect::MaterialModel::MaterialModelOutputs<dim> &out) const override
       {
@@ -104,44 +104,24 @@ namespace
         AssertThrow(dim==3 && Utilities::MPI::n_mpi_processes(this->get_mpi_communicator())==1,ExcMessage("First instantaneous prototype is a serial 3D shell."));
         auto &sim=const_cast<aspect::Simulator<dim>&>(this->get_simulator());auto &material=const_cast<Controlled<dim>&>(dynamic_cast<const Controlled<dim>&>(this->get_material_model()));
         AssertThrow(typeid(this->get_material_model())==typeid(Controlled<dim>),ExcMessage("Native shell prototype requires its continuous analytic+CG1 total-density model."));
+        if(option("PROTOTYPE_PHASE","reduced")=="capture audit")
+          {prepared_capture_checks(sim,*material.capture);return {"Prepared state","native capture and state matching checks passed"};}
         if(option("PROTOTYPE_PHASE","reduced")=="representative fixed")
           {representative_fixed_checks(sim);return {"Weighted representative","fixed-state material VJP audit"};}
         if(option("PROTOTYPE_PHASE","reduced")=="fixed"){fixed_checks(sim,material);return {"Native compressible VJP","fixed-state checks passed"};}
         auto observation=observe(true);
         double trace_range=0;for(const auto &path:observation.paths)trace_range=std::max(trace_range,path.maximum_total_density_trace_range);
         std::ofstream trace(this->get_output_directory()+"density-traces.json");trace<<std::setprecision(17)<<"{\"maximum_total_density_trace_range\":"<<trace_range<<",\"relative_roundoff_bound\":"<<4096*std::numeric_limits<double>::epsilon()<<"}\n";
-        aspect::Adjoint::PressureNormalization<dim> normalization(sim);auto rhs=normalization.vjp(observation.state);
-        const auto view=aspect::Adjoint::StokesAdjointSolver<dim>(sim).assembled_linearization();
-        // Scope: homogeneous no-slip; every constrained line is Dirichlet.
-        for(const auto &line:view.constraints.get_lines())AssertThrow(line.entries.empty() && line.inhomogeneity==0,ExcMessage("Prototype solve currently requires homogeneous Dirichlet constraints."));
-        view.constraints.set_zero(rhs);rhs.block(1)*=view.pressure_scaling;
-        auto mean=aspect::Adjoint::StokesAdjointSolver<dim>(sim).pressure_mean_functional();
         const bool weighted=option("PROTOTYPE_REPRESENTATIVE","weighted mass")=="weighted mass";
-        double mass_sum=1;
-        if(weighted)
-          {
-            auto one=mean;one=0;one.block(1)=1;mean=0;
-            this->get_system_preconditioner_matrix().block(1,1).vmult(mean.block(1),one.block(1));
-            mass_sum=mean.block(1)*one.block(1);mean/=mass_sum;
-          }
-        auto adjoint=owned();
-        const auto solve_diagnostics=aspect::Adjoint::StokesAdjointSolver<dim>(sim).solve_serial_conservative_transpose(rhs,mean,adjoint);
-        augmented_residual=solve_diagnostics.augmented_true_residual;raw_residual=solve_diagnostics.raw_true_residual;
-        compatibility=solve_diagnostics.rhs_compatibility;gauge_multiplier=solve_diagnostics.gauge_multiplier;
-        aspect::Adjoint::ConservativeCBFControls<dim> controls(sim);
-        auto gradient=controls.evaluate(adjoint,observation.paths);
-        double eta=0,log_eta=0,representative_eta=0,representative_log_eta=0,representative_defect=0;
-        aspect::Adjoint::WeightedRepresentativeViscosityDuals representative;
-        representative.additive_viscosity.reinit(this->get_triangulation().n_active_cells());
-        representative.log_viscosity.reinit(this->get_triangulation().n_active_cells());
-        if(weighted)
-          {
-            auto delta=*material.before_normalization;delta-=*material.initial_denormalized;
-            representative_defect=mean*delta/view.pressure_scaling;
-            representative=controls.weighted_representative_viscosity_vjp(delta,mass_sum,gauge_multiplier);
-            gradient.additive_viscosity_dual+=representative.additive_viscosity;
-            gradient.log_viscosity_dual+=representative.log_viscosity;
-          }
+        const auto prepared=aspect::Adjoint::InstantaneousStokesWorkflow<dim>::evaluate_prepared_conservative_state(
+          sim,*material.capture,observation.state,observation.paths,weighted);
+        const auto &gradient=prepared.gradients;const auto &representative=prepared.representative;
+        double eta=0,log_eta=0,representative_eta=0,representative_log_eta=0;
+        const double representative_defect=prepared.representative_defect;
+        augmented_residual=prepared.transpose.augmented_true_residual;raw_residual=prepared.transpose.raw_true_residual;
+        compatibility=prepared.transpose.rhs_compatibility;gauge_multiplier=prepared.transpose.gauge_multiplier;
+        std::ofstream frame(this->get_output_directory()+"capture.json");
+        frame<<std::setprecision(17)<<"{\"accepted_snapshots\":"<<material.capture->accepted_snapshots()<<",\"normalization_replay_error\":"<<prepared.normalization_replay_error<<"}\n";
         std::ofstream cells(this->get_output_directory()+"p0-viscosity-duals.csv");
         cells<<std::setprecision(17)<<"cell,additive,log,representative_additive,representative_log,direction\n";
         for(const auto &cell:this->get_triangulation().active_cell_iterators())if(cell->is_locally_owned())
@@ -152,9 +132,7 @@ namespace
             cells<<i<<','<<gradient.additive_viscosity_dual[i]<<','<<gradient.log_viscosity_dual[i]<<','<<representative.additive_viscosity[i]<<','<<representative.log_viscosity[i]<<','<<basis<<'\n';
           }
         const double rho1=gradient.q1_density_dual*material.d1,rho2=gradient.q1_density_dual*material.d2;
-        const auto residual=[&](const LA::BlockVector &physical)
-        {auto full=physical;full.block(1)/=view.pressure_scaling;view.constraints.set_zero(full);LA::BlockVector x(view.partitioning,this->get_mpi_communicator()),r(view.partitioning,this->get_mpi_communicator());x.block(0)=full.block(0);x.block(1)=full.block(1);aspect::internal::StokesBlock(view.matrix).vmult(r,x);for(unsigned int b=0;b<2;++b)r.block(b)-=view.right_hand_side.block(b);return r.l2_norm();};
-        std::ofstream out(this->get_output_directory()+"prototype.json");out<<std::setprecision(17)<<"{\"objective\":"<<observation.value<<",\"eta\":"<<eta<<",\"log_eta\":"<<log_eta<<",\"rho\":"<<rho1<<",\"rho2\":"<<rho2<<",\"mixed\":"<<eta+rho1<<",\"primal_estimated\":"<<material.estimated<<",\"primal_tolerance\":"<<material.tolerance<<",\"primal_pre_true\":"<<residual(*material.before_normalization)<<",\"primal_post_true\":"<<residual(this->get_solution())<<",\"transpose_augmented_true\":"<<augmented_residual<<",\"transpose_raw_true\":"<<raw_residual<<",\"rhs_compatibility\":"<<compatibility<<",\"gauge_multiplier\":"<<gauge_multiplier<<"}\n";
+        std::ofstream out(this->get_output_directory()+"prototype.json");out<<std::setprecision(17)<<"{\"objective\":"<<observation.value<<",\"eta\":"<<eta<<",\"log_eta\":"<<log_eta<<",\"rho\":"<<rho1<<",\"rho2\":"<<rho2<<",\"mixed\":"<<eta+rho1<<",\"primal_estimated\":"<<prepared.primal_estimated<<",\"primal_tolerance\":"<<prepared.primal_tolerance<<",\"primal_pre_true\":"<<prepared.primal_before_true<<",\"primal_post_true\":"<<prepared.primal_after_true<<",\"transpose_augmented_true\":"<<augmented_residual<<",\"transpose_raw_true\":"<<raw_residual<<",\"rhs_compatibility\":"<<compatibility<<",\"gauge_multiplier\":"<<gauge_multiplier<<"}\n";
         std::ofstream rep(this->get_output_directory()+"representative.json");rep<<std::setprecision(17)<<"{\"weighted_mass\":"<<(weighted ? "true":"false")<<",\"eta_correction\":"<<representative_eta<<",\"log_eta_correction\":"<<representative_log_eta<<",\"forward_representative_defect\":"<<representative_defect<<"}\n";
         return {"Instantaneous compressible prototype","native CBF objective and full physical gradient"};
       }
@@ -254,6 +232,35 @@ namespace
           {cell->get_dof_indices(indices);for(unsigned int i=0;i<indices.size();++i)
               {const auto component=fe.system_to_component_index(i).first;const auto p=this->get_mapping().transform_unit_to_real_cell(cell,fe.get_unit_support_points()[i]);if(pressure && component==intro.component_indices.pressure)result(indices[i])=constant ? 1:.3+.2*p[0]-.1*std::sin(2*p[dim-1]);if(!pressure && intro.component_masks.velocities[component])result(indices[i])=(component+1)*std::sin(2*p[0]+p[1])*std::cos(3*p[dim-1])*(p.norm()-.5)*(1-p.norm());}}
         result.compress(VectorOperation::insert);this->get_current_constraints().distribute(result);return result;
+      }
+      void prepared_capture_checks(aspect::Simulator<dim> &sim,const aspect::Adjoint::InstantaneousStokesStateCapture<dim> &capture) const
+      {
+        AssertThrow(capture.accepted_snapshots()==1,ExcMessage("Native primal was not captured exactly once."));
+        auto state=owned(),rhs_before=owned(),action_before=owned(),action_after=owned();
+        state=this->get_solution();rhs_before=aspect::Adjoint::StokesAdjointSolver<dim>(sim).assembled_linearization().right_hand_side;this->get_system_matrix().vmult(action_before,state);
+        auto seed=owned();seed=0;
+        const auto result=aspect::Adjoint::InstantaneousStokesWorkflow<dim>::evaluate_prepared_conservative_state(sim,capture,seed,{},true);
+        AssertThrow(result.solution.l2_norm()==0 && result.gradients.additive_viscosity_dual.l2_norm()==0
+                    && result.gradients.log_viscosity_dual.l2_norm()==0 && result.gradients.q1_density_dual.l2_norm()==0,
+                    ExcMessage("Prepared zero-seed workflow returned a nonzero derivative."));
+        unsigned int rejected=0;
+        try{LA::BlockVector empty;aspect::Adjoint::InstantaneousStokesWorkflow<dim>::evaluate_prepared_conservative_state(sim,capture,empty,{},true);}
+        catch(const ExceptionBase &){++rejected;}
+        {
+          aspect::Adjoint::ScopedSimulatorState<dim> restore(sim);
+          auto changed=state;changed.block(1)[0]+=.01;const_cast<LA::BlockVector&>(this->get_solution())=changed;
+          try{aspect::Adjoint::InstantaneousStokesWorkflow<dim>::evaluate_prepared_conservative_state(sim,capture,seed,{},true);}
+          catch(const ExceptionBase &error){if(std::string(error.what()).find("no longer matches")!=std::string::npos)++rejected;}
+        }
+        AssertThrow(rejected==2,ExcMessage("Prepared workflow did not reject invalid seed/stale normalized state."));
+        auto after=owned(),rhs_after=owned();after=this->get_solution();rhs_after=aspect::Adjoint::StokesAdjointSolver<dim>(sim).assembled_linearization().right_hand_side;after-=state;rhs_after-=rhs_before;
+        this->get_system_matrix().vmult(action_after,state);action_after-=action_before;
+        AssertThrow(after.l2_norm()==0 && rhs_after.l2_norm()==0 && action_after.l2_norm()==0 && capture.accepted_snapshots()==1,
+                    ExcMessage("Prepared stage modified primal state/capture or matrix action."));
+        std::ofstream out(this->get_output_directory()+"capture-native.json");
+        out<<std::setprecision(17)<<"{\"checks_passed\":true,\"rejections\":"<<rejected
+           <<",\"normalization_replay_error\":"<<result.normalization_replay_error
+           <<",\"accepted_snapshots\":"<<capture.accepted_snapshots()<<",\"state_error\":0,\"rhs_error\":0,\"matrix_action_error\":0}\n";
       }
       void representative_fixed_checks(aspect::Simulator<dim> &sim) const
       {

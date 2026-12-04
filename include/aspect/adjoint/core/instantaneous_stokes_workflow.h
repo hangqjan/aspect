@@ -15,6 +15,9 @@
 #include <aspect/adjoint/core/kernel_calculator.h>
 #include <aspect/adjoint/objective/objective_functional.h>
 #include <aspect/simulator_access.h>
+#include <aspect/adjoint/core/simulator_state.h>
+#include <aspect/adjoint/operators/conservative_cbf_controls.h>
+#include <aspect/adjoint/operators/stokes_adjoint_solver.h>
 
 namespace aspect
 {
@@ -22,6 +25,21 @@ namespace aspect
 
   namespace Adjoint
   {
+    /** Owned outputs of the prepared conservative reverse stage. P0 and CG1
+     * material covectors retain their existing control-space coordinates;
+     * they are not inserted into a cell-only repository as a fake Q1 kernel. */
+    struct PreparedConservativeAdjointResult
+    {
+      LinearAlgebra::BlockVector solution;
+      ConservativeCBFControlGradients gradients;
+      WeightedRepresentativeViscosityDuals representative;
+      SerialStokesTransposeDiagnostics transpose;
+      double representative_defect=0;
+      double normalization_replay_error=0;
+      double primal_before_true=0,primal_after_true=0;
+      double primal_estimated=0,primal_tolerance=0;
+    };
+
     /**
      * Production workflow for objectives of one Stokes state. It owns no
      * persistent result data: the facade supplies repositories that remain
@@ -35,6 +53,26 @@ namespace aspect
       public:
         InstantaneousStokesWorkflow(Simulator<dim> &simulator,
                                     Objective::Manager<dim> &objective_manager);
+
+        /** Reverse an explicitly prepared accepted native shell state.
+         * This stage performs N^T, E^T, scaling, the explicit bounded serial
+         * transpose, material VJP and optional existing weighted representative
+         * correction. It neither solves/reassembles forward nor evaluates an
+         * objective. The normal run()/Objective::Manager admission and defaults
+         * remain unchanged; callers supply physical seeds/direct covectors from
+         * the existing operators. No parallel manager is created.
+         *
+         * Collective under the backend's serial-only admission. Requires an
+         * armed-and-accepted capture of this simulator, current native caches
+         * and the same fixed discretization/material snapshot. Output owns its
+         * data but control-space numbering expires with mesh/DoF changes.
+         */
+        static PreparedConservativeAdjointResult evaluate_prepared_conservative_state(
+          Simulator<dim> &simulator,
+          const InstantaneousStokesStateCapture<dim> &capture,
+          const LinearAlgebra::BlockVector &physical_seed,
+          const std::vector<ConservativeCBFResult<dim>> &direct_paths,
+          const bool use_weighted_representative);
 
         void
         run(std::vector<std::unique_ptr<ObjectiveResult>> &objective_results,
