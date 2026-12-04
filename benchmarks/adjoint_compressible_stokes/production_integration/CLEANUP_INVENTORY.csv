@@ -1,0 +1,8 @@
+path,files,bytes,decision,reason
+benchmarks/adjoint_compressible_stokes/instantaneous_prototype/validation_2026-12-03,2777,488825475,eligible_after_archive_hash_verification,Complete current evidence already exists in four tracked immutable archive parts; keep reports/compact tables and retrieval instructions.
+benchmarks/adjoint_compressible_stokes/m3b/q1_validation,8192,2322920437,preserve_until_independent_archive_verified,Contains 8192 historical files and unique Cartesian regression evidence; a metadata file alone is not a full backup.
+benchmarks/adjoint_compressible_stokes/native_graph_validation_2026-12-03,1501,193705528,archive_before_cleanup,Only metadata is tracked; preserve unique trace/normalization investigations in an independently verified archive.
+benchmarks/adjoint_compressible_stokes/shell_checkpoint_2026-12-03,752,115528543,archive_before_cleanup,Only metadata is tracked; retain unique historical forward experiments and failure evidence.
+benchmarks/adjoint_compressible_stokes/instantaneous_prototype,2793,489072814,retain_until_equivalence_acceptance,"Existing end-to-end oracle, controls and SciPy benchmark are needed while formal modules are integrated."
+benchmarks/adjoint_compressible_stokes/m3b/q1,4,14019,keep_reproducible_regression_driver,"Cartesian finite-difference/Taylor and mutation drivers are acceptance tools, not disposable debug code."
+benchmarks/adjoint_compressible_stokes/m3b/memory,2,8213,keep_monitor_and_reports,Resource guard and historical leak investigation remain useful during compilation and regressions.
