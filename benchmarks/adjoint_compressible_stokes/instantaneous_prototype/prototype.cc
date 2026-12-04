@@ -1,6 +1,6 @@
 /* Copyright (C) 2026 by the ASPECT authors. GPL version 2 or later. */
 #include "native_cbf_vjp.h"
-#include "../adjoint_consistency/normalization_audit.h"
+#include <aspect/adjoint/operators/pressure_normalization.h>
 #include <aspect/material_model/simple.h>
 #include <aspect/adjoint/operators/conservative_cbf_controls.h>
 #include <aspect/adjoint/operators/density_geoid_operator.h>
@@ -95,7 +95,7 @@ namespace
         auto observation=observe(true);
         double trace_range=0;for(const auto &path:observation.paths)trace_range=std::max(trace_range,path.maximum_total_density_trace_range);
         std::ofstream trace(this->get_output_directory()+"density-traces.json");trace<<std::setprecision(17)<<"{\"maximum_total_density_trace_range\":"<<trace_range<<",\"relative_roundoff_bound\":"<<4096*std::numeric_limits<double>::epsilon()<<"}\n";
-        discrete_graph::NativePressureNormalization<dim> normalization(sim);auto rhs=normalization.vjp(observation.state);
+        aspect::Adjoint::PressureNormalization<dim> normalization(sim);auto rhs=normalization.vjp(observation.state);
         const auto view=aspect::Adjoint::StokesAdjointSolver<dim>(sim).assembled_linearization();
         // Scope: homogeneous no-slip; every constrained line is Dirichlet.
         for(const auto &line:view.constraints.get_lines())AssertThrow(line.entries.empty() && line.inhomogeneity==0,ExcMessage("Prototype solve currently requires homogeneous Dirichlet constraints."));
@@ -282,7 +282,7 @@ namespace
         const auto wrong_gradient=controls.evaluate(zero,wrong.paths),missing_gradient=controls.evaluate(zero,missing.paths);
         const double chi_state_gap=std::abs(wrong.state*velocity-finite[0]),chi_eta_gap=std::abs(contract_eta(wrong_gradient,false)-finite[3]),denominator_gap=std::abs(missing_gradient.q1_density_dual*material.d1-finite[5]);
         AssertThrow(chi_state_gap>1e-8 && chi_eta_gap>1e-8 && denominator_gap>1e-8,ExcMessage("A native CBF derivative omission mutation survived."));
-        discrete_graph::NativePressureNormalization<dim> normalization(sim);const auto normalized_seed=normalization.vjp(observation.state);
+        aspect::Adjoint::PressureNormalization<dim> normalization(sim);const auto normalized_seed=normalization.vjp(observation.state);
         AssertThrow(std::abs(normalized_seed*constant)<1e-9,ExcMessage("Native normalization transpose failed in full CBF VJP."));
         std::ofstream out(this->get_output_directory()+"fixed-vjp.json");out<<std::setprecision(17)<<"{\"predictions\":[";for(unsigned int i=0;i<predicted.size();++i)out<<(i ? ",":"")<<predicted[i];out<<"],\"finite_differences\":[";for(unsigned int i=0;i<finite.size();++i)out<<(i ? ",":"")<<finite[i];out<<"],\"chi_state_mutation_gap\":"<<chi_state_gap<<",\"chi_eta_mutation_gap\":"<<chi_eta_gap<<",\"denominator_mutation_gap\":"<<denominator_gap<<",\"actual_primal_state_used\":false,\"checks_passed\":true}\n";
         material.kind=old_kind;material.epsilon=old_epsilon;state=original;refresh();

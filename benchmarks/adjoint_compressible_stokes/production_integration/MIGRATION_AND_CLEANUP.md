@@ -2,7 +2,9 @@
 
 本次需求允许考虑将 experimental functionality 逐步正式化，并整理测试/运行目录。
 冻结 tag 和原始证据仍保留；下表是实际源码与目录核查后的迁移清单。
-尚未迁移 numerical C++，没有删除文件，也不将清单本身视为集成完成。
+第一批现已完成 normalization 算子的正式化和迁移等价性验收，见
+[本批报告](normalization/README.md)。其余项仍为迁移清单，不将清单本身视为集成完成。
+清理仅涉及经过完整逐文件校验的重复展开数据/assembled tar，见 `CLEANUP_RESULT.json`。
 
 ## 沿用已有模块
 
@@ -35,8 +37,9 @@ adapter → workflow/参数 → optimizer。详细估计仍见 milestone_v1/PROD
 
 ## 本机核查结果
 
-具体数量、字节与分类见 `CLEANUP_INVENTORY.csv`。当前约 466 MiB 的 prototype 展开证据
-有完整 tracked 分片；其余约 2.2 GiB Cartesian q1_validation、185 MiB native graph 和
+清理前数量、字节与分类见 `CLEANUP_INVENTORY.csv`。其中约 466 MiB 的 prototype 展开证据
+有完整 tracked 分片，已逐文件校验后删除重复展开副本；加上重复 assembled tar 共回收约
+589 MiB，保留恢复说明。其余约 2.2 GiB Cartesian q1_validation、185 MiB native graph 和
 110 MiB shell checkpoint 只有 metadata 被 Git 跟踪，**不能认为 metadata 等于完整备份**。
 这些目录必须另做可验证归档后，才成为可删除副本。
 

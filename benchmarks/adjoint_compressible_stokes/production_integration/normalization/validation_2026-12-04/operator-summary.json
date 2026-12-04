@@ -1,0 +1,210 @@
+[
+  {
+    "geometry": "box",
+    "gauge": "surface",
+    "mpi_ranks": 1,
+    "graph": {
+      "native_forward_error": 0,
+      "dot_error": 0,
+      "native_jvp_fd_error": 3.810027762191766e-10,
+      "native_vjp_fd_error": 1.7045298505991013e-10,
+      "coordinate_scaling_error": 0,
+      "constant_seed_pairing": -4.440892098500626e-16,
+      "pairing": 1.8733102554121346,
+      "stokes_solver_map_validated": false,
+      "checks_passed": true
+    },
+    "api": {
+      "bad_layout_rejected": true,
+      "ghost_rejected": false,
+      "ghost_test_applicable": false,
+      "primal_state_error": 0,
+      "idempotence_error": 0,
+      "target_mean_error": 0,
+      "constant_direction_error": 0,
+      "checks_passed": true
+    }
+  },
+  {
+    "geometry": "box",
+    "gauge": "surface",
+    "mpi_ranks": 2,
+    "graph": {
+      "native_forward_error": 0,
+      "dot_error": 0,
+      "native_jvp_fd_error": 3.810027762191766e-10,
+      "native_vjp_fd_error": 1.7045298505991013e-10,
+      "coordinate_scaling_error": 0,
+      "constant_seed_pairing": -4.440892098500626e-16,
+      "pairing": 1.8733102554121346,
+      "stokes_solver_map_validated": false,
+      "checks_passed": true
+    },
+    "api": {
+      "bad_layout_rejected": true,
+      "ghost_rejected": true,
+      "ghost_test_applicable": true,
+      "primal_state_error": 0,
+      "idempotence_error": 0,
+      "target_mean_error": 0,
+      "constant_direction_error": 0,
+      "checks_passed": true
+    }
+  },
+  {
+    "geometry": "box",
+    "gauge": "volume",
+    "mpi_ranks": 1,
+    "graph": {
+      "native_forward_error": 0,
+      "dot_error": 0,
+      "native_jvp_fd_error": 3.8321209193966406e-10,
+      "native_vjp_fd_error": 8.38340508124702e-11,
+      "coordinate_scaling_error": 2.220446049250313e-16,
+      "constant_seed_pairing": -3.3306690738754696e-16,
+      "pairing": 1.233015758050128,
+      "stokes_solver_map_validated": false,
+      "checks_passed": true
+    },
+    "api": {
+      "bad_layout_rejected": true,
+      "ghost_rejected": false,
+      "ghost_test_applicable": false,
+      "primal_state_error": 0,
+      "idempotence_error": 0,
+      "target_mean_error": 0,
+      "constant_direction_error": 0,
+      "checks_passed": true
+    }
+  },
+  {
+    "geometry": "box",
+    "gauge": "volume",
+    "mpi_ranks": 2,
+    "graph": {
+      "native_forward_error": 0,
+      "dot_error": 0,
+      "native_jvp_fd_error": 3.8321209193966406e-10,
+      "native_vjp_fd_error": 8.38340508124702e-11,
+      "coordinate_scaling_error": 2.220446049250313e-16,
+      "constant_seed_pairing": -3.3306690738754696e-16,
+      "pairing": 1.233015758050128,
+      "stokes_solver_map_validated": false,
+      "checks_passed": true
+    },
+    "api": {
+      "bad_layout_rejected": true,
+      "ghost_rejected": true,
+      "ghost_test_applicable": true,
+      "primal_state_error": 0,
+      "idempotence_error": 0,
+      "target_mean_error": 0,
+      "constant_direction_error": 0,
+      "checks_passed": true
+    }
+  },
+  {
+    "geometry": "shell",
+    "gauge": "surface",
+    "mpi_ranks": 1,
+    "graph": {
+      "native_forward_error": 4.183640918457415e-15,
+      "dot_error": 0,
+      "native_jvp_fd_error": 2.6288888535429672e-09,
+      "native_vjp_fd_error": 4.980265089216118e-09,
+      "coordinate_scaling_error": 0,
+      "constant_seed_pairing": 2.4424906541753444e-15,
+      "pairing": 69.37943059486328,
+      "stokes_solver_map_validated": false,
+      "checks_passed": true
+    },
+    "api": {
+      "bad_layout_rejected": true,
+      "ghost_rejected": false,
+      "ghost_test_applicable": false,
+      "primal_state_error": 0,
+      "idempotence_error": 3.5353238843273476e-14,
+      "target_mean_error": 2.220446049250313e-15,
+      "constant_direction_error": 4.079219866531555e-15,
+      "checks_passed": true
+    }
+  },
+  {
+    "geometry": "shell",
+    "gauge": "surface",
+    "mpi_ranks": 2,
+    "graph": {
+      "native_forward_error": 3.0687174936894776e-15,
+      "dot_error": 0,
+      "native_jvp_fd_error": 3.522506421804051e-09,
+      "native_vjp_fd_error": 9.859689953373163e-09,
+      "coordinate_scaling_error": 0,
+      "constant_seed_pairing": 1.0658141036401503e-14,
+      "pairing": 69.37943059486327,
+      "stokes_solver_map_validated": false,
+      "checks_passed": true
+    },
+    "api": {
+      "bad_layout_rejected": true,
+      "ghost_rejected": true,
+      "ghost_test_applicable": true,
+      "primal_state_error": 0,
+      "idempotence_error": 2.7194799110210367e-15,
+      "target_mean_error": 2.220446049250313e-16,
+      "constant_direction_error": 2.7194799110210367e-15,
+      "checks_passed": true
+    }
+  },
+  {
+    "geometry": "shell",
+    "gauge": "volume",
+    "mpi_ranks": 1,
+    "graph": {
+      "native_forward_error": 4.3709524189038455e-15,
+      "dot_error": 0,
+      "native_jvp_fd_error": 2.061555816325915e-09,
+      "native_vjp_fd_error": 2.3508874846811523e-09,
+      "coordinate_scaling_error": 0,
+      "constant_seed_pairing": -5.934142066621462e-14,
+      "pairing": 67.56822822933694,
+      "stokes_solver_map_validated": false,
+      "checks_passed": true
+    },
+    "api": {
+      "bad_layout_rejected": true,
+      "ghost_rejected": false,
+      "ghost_test_applicable": false,
+      "primal_state_error": 0,
+      "idempotence_error": 0,
+      "target_mean_error": 0,
+      "constant_direction_error": 1.3597399555105184e-14,
+      "checks_passed": true
+    }
+  },
+  {
+    "geometry": "shell",
+    "gauge": "volume",
+    "mpi_ranks": 2,
+    "graph": {
+      "native_forward_error": 8.11906333221578e-15,
+      "dot_error": 0,
+      "native_jvp_fd_error": 3.2805832735317148e-09,
+      "native_vjp_fd_error": 1.0118554882865283e-08,
+      "coordinate_scaling_error": 0,
+      "constant_seed_pairing": -2.6201263381153694e-14,
+      "pairing": 67.56822822933692,
+      "stokes_solver_map_validated": false,
+      "checks_passed": true
+    },
+    "api": {
+      "bad_layout_rejected": true,
+      "ghost_rejected": true,
+      "ghost_test_applicable": true,
+      "primal_state_error": 0,
+      "idempotence_error": 0,
+      "target_mean_error": 0,
+      "constant_direction_error": 5.438959822042073e-15,
+      "checks_passed": true
+    }
+  }
+]

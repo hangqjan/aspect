@@ -1,7 +1,7 @@
 /* Copyright (C) 2026 by the ASPECT authors. GPL version 2 or later. */
 #ifndef _aspect_native_normalization_audit_h
 #define _aspect_native_normalization_audit_h
-#include <aspect/adjoint/operators/stokes_adjoint_solver.h>
+#include <aspect/adjoint/operators/pressure_normalization.h>
 #include <deal.II/dofs/dof_tools.h>
 #include <fstream>
 #include <iomanip>
@@ -9,47 +9,11 @@
 
 namespace discrete_graph
 {
-  /** Prototype transpose of an EXISTING forward state operation. This neither
-   * changes the native forward discretization nor projects a Stokes RHS.
-   * The current fixtures have continuous pressure and fixed uniform meshes.
-   */
-  template<int dim> class NativePressureNormalization : public aspect::SimulatorAccess<dim>
-  {
-    public:
-      using Vector=aspect::LinearAlgebra::BlockVector;
-      explicit NativePressureNormalization(aspect::Simulator<dim> &sim)
-      {
-        this->initialize_simulator(sim);
-        AssertThrow(!this->get_parameters().use_locally_conservative_discretization && !this->get_parameters().include_melt_transport,
-                    dealii::ExcMessage("Normalization prototype currently tests continuous, non-melt pressure."));
-        mean=aspect::Adjoint::StokesAdjointSolver<dim>(sim).pressure_mean_functional();
-        constant.reinit(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());
-        constant=0;constant.block(this->introspection().block_indices.pressure)=1;
-        AssertThrow(std::abs(mean*constant-1)<1e-12,dealii::ExcMessage("Native pressure mean does not preserve constants."));
-      }
-      Vector forward(const Vector &x) const
-      {
-        Vector ghost(this->introspection().index_sets.system_partitioning,this->introspection().index_sets.system_relevant_partitioning,this->get_mpi_communicator());
-        ghost=x;this->normalize_pressure(ghost); // Actual unchanged Simulator implementation.
-        auto result=x;result=ghost;return result;
-      }
-      Vector jvp(const Vector &v) const
-      {auto result=v;auto correction=constant;correction*=mean*v;result-=correction;return result;}
-      Vector vjp(const Vector &seed) const
-      {auto result=seed;auto correction=mean;correction*=constant*seed;result-=correction;return result;}
-      Vector affine_reference(const Vector &x) const
-      {
-        const double target=this->get_parameters().pressure_normalization=="surface" ? this->get_parameters().surface_pressure:0;
-        auto result=x;auto correction=constant;correction*=target-mean*x;result+=correction;return result;
-      }
-      Vector mean,constant;
-  };
-
   template<int dim> void audit_normalization(aspect::Simulator<dim> &sim,const aspect::SimulatorAccess<dim> &access)
   {
     using namespace dealii;
-    NativePressureNormalization<dim> op(sim);
-    using Vector=typename NativePressureNormalization<dim>::Vector;
+    aspect::Adjoint::PressureNormalization<dim> op(sim);
+    using Vector=typename aspect::Adjoint::PressureNormalization<dim>::Vector;
     Vector x(access.introspection().index_sets.system_partitioning,access.get_mpi_communicator()),v=x,seed=x;
     x=0;v=0;seed=0;
     const auto &fe=access.get_fe();const auto &intro=access.introspection();
@@ -70,7 +34,8 @@ namespace discrete_graph
       }
     x.compress(VectorOperation::insert);v.compress(VectorOperation::insert);seed.compress(VectorOperation::insert);
     access.get_current_constraints().distribute(x);access.get_current_constraints().distribute(v);
-    const auto actual=op.forward(x),reference=op.affine_reference(x),jvp=op.jvp(v),vjp=op.vjp(seed);
+    auto reference=x;auto offset=op.constant_pressure_mode();offset*=op.target_pressure()-op.mean_functional()*x;reference+=offset;
+    const auto actual=op.forward(x),jvp=op.jvp(v),vjp=op.vjp(seed);
     auto difference=actual;difference-=reference;
     const double forward_error=difference.l2_norm(),lhs=seed*jvp,rhs=vjp*v;
     AssertThrow(forward_error<1e-11*(1+actual.l2_norm()),ExcMessage("Native normalization differs from independently assembled affine state map."));
@@ -94,7 +59,7 @@ namespace discrete_graph
         scaling_error=std::max(scaling_error,std::abs(scaled_vjp*scaled_v-rhs));
       }
     AssertThrow(scaling_error<1e-10*(1+std::abs(lhs)+std::abs(rhs)),ExcMessage("Normalization pressure-coordinate scaling chain failed."));
-    const double constant_pairing=op.constant*vjp;
+    const double constant_pairing=op.constant_pressure_mode()*vjp;
     if(Utilities::MPI::this_mpi_process(access.get_mpi_communicator())==0)
       {
         std::ofstream out(access.get_output_directory()+"normalization-graph.json");out<<std::setprecision(17)

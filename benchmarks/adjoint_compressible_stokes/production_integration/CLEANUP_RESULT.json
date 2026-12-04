@@ -1,0 +1,11 @@
+{
+  "applied": true,
+  "archive_sha256": "10d334dfd45504128aa7f72c25bd716b7d99af89ec28523763024f95c8ea6b08",
+  "expanded_files_verified": 2777,
+  "tracked_parts_verified": 4,
+  "expanded_directory": "benchmarks/adjoint_compressible_stokes/instantaneous_prototype/validation_2026-12-03",
+  "redundant_assembled_archive": "benchmarks/adjoint_compressible_stokes/milestone_v1/validated-evidence.tar.gz",
+  "retained_metadata_sha256": "fb2e20723a50a5ca430181f9188f9e8c17bb49e652052f4b33b81e80831ff9e8",
+  "logical_bytes_removable": 618085019,
+  "note": "Only the verified expanded duplicate and its assembled tar copy; immutable parts, reports, source, regressions and unrelated runs are retained."
+}

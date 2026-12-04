@@ -1,0 +1,134 @@
+[
+  {
+    "parameters": [
+      0.0,
+      0.0
+    ],
+    "objective": 0.0004558128600350264,
+    "gradient": [
+      -0.00566981370630307,
+      0.0015815628193561085
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0143-inversion"
+  },
+  {
+    "parameters": [
+      0.00566981370630307,
+      -0.0015815628193561085
+    ],
+    "objective": 0.00042168722012794437,
+    "gradient": [
+      -0.005493400755095183,
+      0.001550001029172555
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0144-inversion"
+  },
+  {
+    "parameters": [
+      0.18382365699550376,
+      -0.07031459782357517
+    ],
+    "objective": 0.000178450788229049,
+    "gradient": [
+      0.006014067563209276,
+      0.00021236318969116504
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0145-inversion"
+  },
+  {
+    "parameters": [
+      0.09592666455032568,
+      -0.03640330549914951
+    ],
+    "objective": 4.121108962410885e-05,
+    "gradient": [
+      -0.0015530155542171574,
+      0.0009595819243628493
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0146-inversion"
+  },
+  {
+    "parameters": [
+      0.13496041628653738,
+      -0.06989915657942211
+    ],
+    "objective": 9.98745919075613e-06,
+    "gradient": [
+      0.001174799435638689,
+      0.00026226471935766486
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0147-inversion"
+  },
+  {
+    "parameters": [
+      0.12129425811557627,
+      -0.07019558062239226
+    ],
+    "objective": 1.2883336931739352e-06,
+    "gradient": [
+      0.00010518010726364326,
+      0.0002463635434520238
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0148-inversion"
+  },
+  {
+    "parameters": [
+      0.11996758913795177,
+      -0.07594391518669064
+    ],
+    "objective": 2.1034023039378512e-07,
+    "gradient": [
+      1.4009481454948587e-06,
+      0.0001032644540062533
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0149-inversion"
+  },
+  {
+    "parameters": [
+      0.11995222779554363,
+      -0.08009392787910853
+    ],
+    "objective": 2.0259508039819434e-10,
+    "gradient": [
+      -3.6271822651925117e-06,
+      -2.4692301498907797e-06
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0150-inversion"
+  },
+  {
+    "parameters": [
+      0.11999867836651647,
+      -0.07999869337174069
+    ],
+    "objective": 8.518186526520796e-14,
+    "gradient": [
+      -9.676314426980029e-08,
+      3.250961170218121e-08
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0151-inversion"
+  },
+  {
+    "parameters": [
+      0.11999995314432076,
+      -0.07999993324230498
+    ],
+    "objective": 1.3600631512936514e-16,
+    "gradient": [
+      -3.4117367177289884e-09,
+      1.6800061885346314e-09
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0152-inversion"
+  },
+  {
+    "parameters": [
+      0.12000000000951766,
+      -0.07999999997246035
+    ],
+    "objective": 1.3390094517571198e-23,
+    "gradient": [
+      7.308024529637173e-13,
+      7.197453696718703e-13
+    ],
+    "folder": "/tmp/aspect-integration-p1/e2e/0153-inversion"
+  }
+]

@@ -1,0 +1,182 @@
+[
+  {
+    "objective": "surface topography",
+    "control": "eta",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "surface topography",
+    "control": "rho",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "surface topography",
+    "control": "mixed",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "CMB topography",
+    "control": "eta",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "CMB topography",
+    "control": "rho",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "CMB topography",
+    "control": "mixed",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "mixed topography",
+    "control": "eta",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "mixed topography",
+    "control": "rho",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "mixed topography",
+    "control": "mixed",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "surface geoid",
+    "control": "eta",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "surface geoid",
+    "control": "rho",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "surface geoid",
+    "control": "mixed",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "eta",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "rho",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "mixed",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "full geoid",
+    "control": "eta",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "full geoid",
+    "control": "rho",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  },
+  {
+    "objective": "full geoid",
+    "control": "mixed",
+    "passed": true,
+    "gradient_difference": 0.0,
+    "fd_difference": 0.0,
+    "order_difference": 0.0,
+    "augmented_residual_difference": 0.0,
+    "raw_residual_difference": 0.0
+  }
+]
