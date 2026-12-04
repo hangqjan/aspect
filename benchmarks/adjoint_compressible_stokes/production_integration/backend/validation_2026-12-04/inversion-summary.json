@@ -1,0 +1,16 @@
+{
+  "truth": [
+    0.12,
+    -0.08
+  ],
+  "recovered": [
+    0.12000000000951766,
+    -0.07999999997246035
+  ],
+  "success": true,
+  "message": "CONVERGENCE: NORM_OF_PROJECTED_GRADIENT_<=_PGTOL",
+  "objective": 1.3390094517571198e-23,
+  "evaluations": 11,
+  "iterations": 9,
+  "reduction": 3.4041048734710903e+19
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "refinement": 0,
+    "checks_passed": true,
+    "size_guard_case": false,
+    "rejections": 5,
+    "free_dofs": 1896,
+    "state_error": 0,
+    "rhs_error": 0,
+    "matrix_action_error": 0
+  },
+  {
+    "refinement": 1,
+    "checks_passed": true,
+    "size_guard_case": true,
+    "rejections": 1,
+    "free_dofs": 17140,
+    "state_error": 0,
+    "rhs_error": 0,
+    "matrix_action_error": 0
+  }
+]

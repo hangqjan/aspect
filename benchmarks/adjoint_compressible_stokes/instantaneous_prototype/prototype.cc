@@ -110,7 +110,10 @@ namespace
             this->get_system_preconditioner_matrix().block(1,1).vmult(mean.block(1),one.block(1));
             mass_sum=mean.block(1)*one.block(1);mean/=mass_sum;
           }
-        const auto adjoint=transpose(view,rhs,mean);
+        auto adjoint=owned();
+        const auto solve_diagnostics=aspect::Adjoint::StokesAdjointSolver<dim>(sim).solve_serial_conservative_transpose(rhs,mean,adjoint);
+        augmented_residual=solve_diagnostics.augmented_true_residual;raw_residual=solve_diagnostics.raw_true_residual;
+        compatibility=solve_diagnostics.rhs_compatibility;gauge_multiplier=solve_diagnostics.gauge_multiplier;
         aspect::Adjoint::ConservativeCBFControls<dim> controls(sim);
         const auto gradient=controls.evaluate(adjoint,observation.paths);
         double eta=0,log_eta=0;
@@ -266,20 +269,7 @@ namespace
         std::ofstream out(this->get_output_directory()+"fixed-vjp.json");out<<std::setprecision(17)<<"{\"predictions\":[";for(unsigned int i=0;i<predicted.size();++i)out<<(i ? ",":"")<<predicted[i];out<<"],\"finite_differences\":[";for(unsigned int i=0;i<finite.size();++i)out<<(i ? ",":"")<<finite[i];out<<"],\"chi_state_mutation_gap\":"<<chi_state_gap<<",\"chi_eta_mutation_gap\":"<<chi_eta_gap<<",\"denominator_mutation_gap\":"<<denominator_gap<<",\"actual_primal_state_used\":false,\"checks_passed\":true}\n";
         material.kind=old_kind;material.epsilon=old_epsilon;state=original;refresh();
       }
-      LA::BlockVector transpose(const aspect::Adjoint::AssembledStokesLinearization &view,const LA::BlockVector &rhs,const LA::BlockVector &mean) const
-      {
-        const auto nv=view.matrix.block(0,0).m(),np=view.matrix.block(1,1).m();std::vector<types::global_dof_index> free;
-        for(types::global_dof_index i=0;i<nv+np;++i)if(!view.constraints.is_constrained(i))free.push_back(i);
-        const unsigned int n=free.size();AssertThrow(n<=3500,ExcMessage("Serial prototype dense transpose size exceeds memory guard; use coarse shell."));
-        LAPACKFullMatrix<double> border(n+1);Vector<double> right(n+1),solution(n+1),null(n+1),check(n+1);
-        for(unsigned int i=0;i<n;++i)
-          {const unsigned int b=free[i]>=nv;const auto row=free[i]-(b ? nv:0);right[i]=rhs.block(b)[row];border(i,n)=mean.block(b)[row];border(n,i)=b ? 1/std::sqrt(static_cast<double>(np)):0;for(unsigned int j=0;j<n;++j){const unsigned int c=free[j]>=nv;border(i,j)=view.matrix.block(c,b).el(free[j]-(c ? nv:0),row);}}
-        auto original=border;border.compute_lu_factorization();solution=right;border.solve(solution);null[n]=1;border.solve(null,true);
-        original.vmult(check,solution);check-=right;augmented_residual=check.l2_norm();gauge_multiplier=solution[n];compatibility=0;double squared=0;
-        for(unsigned int i=0;i<n;++i){compatibility+=null[i]*right[i];const double r=check[i]-original(i,n)*solution[n];squared+=r*r;}raw_residual=std::sqrt(squared);
-        AssertThrow(augmented_residual<1e-9*(1+right.l2_norm()),ExcMessage("Prototype true augmented transpose residual failed."));
-        auto result=owned();result=0;for(unsigned int i=0;i<n;++i)result(free[i])=solution[i];view.constraints.distribute(result);return result;
-      }
+
   };
   ASPECT_REGISTER_POSTPROCESSOR(Prototype,"instantaneous compressible prototype","Serial native-CBF instantaneous compressible adjoint prototype with explicit diagnostics.")
   template<int dim> void connect(aspect::SimulatorSignals<dim> &signals)

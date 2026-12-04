@@ -56,6 +56,20 @@ namespace aspect
       double requested_tolerance = 0.0;
     };
 
+    /** Diagnostics of the bounded serial bordered transpose backend.
+     * rhs_compatibility is the frozen prototype's border-normalized pairing
+     * (B^{-T} e_last)^T rhs. It is not a general nullspace-dimension or
+     * Euclidean-normalized compatibility certificate. Raw and augmented
+     * residuals are separately recomputed from the original bordered matrix. */
+    struct SerialStokesTransposeDiagnostics
+    {
+      unsigned int free_dofs = 0;
+      double augmented_true_residual = 0;
+      double raw_true_residual = 0;
+      double rhs_compatibility = 0;
+      double gauge_multiplier = 0;
+    };
+
     /**
      * Apply the transpose of the assembled Stokes operator using ASPECT's
      * existing Stokes solver. The operation temporarily installs homogeneous
@@ -109,6 +123,29 @@ namespace aspect
           LinearAlgebra::BlockVector &adjoint,
           const double relative_tolerance = 1e-10,
           const unsigned int maximum_iterations = 2000) const;
+
+        /** Explicit bounded backend migrated from the validated shell prototype.
+         * Solves [K^T F; n_p^T/sqrt(n_pressure) 0] [psi; alpha]=[seed;0]
+         * on free Stokes DoFs. Restricted to serial native 3D Q2/Q1 shells,
+         * conservative continuity and homogeneous Dirichlet constraints, with
+         * no constrained pressure. At most 3500 free DoFs are admitted before
+         * allocating either dense matrix. No automatic backend selection or
+         * distributed fallback is performed.
+         *
+         * Both inputs are finite owned full-system vectors in assembled
+         * algebraic coordinates. The seed has zero constrained/non-Stokes
+         * entries. F has only pressure entries with F^T n_p=1. Caller applies
+         * normalization transpose, E^T and pressure scaling exactly once.
+         * No matrix, RHS, state or solver cache is overwritten; output is
+         * committed only after the original true augmented residual check.
+         * This solves a bordered system, not an unreported RHS projection.
+         * Raw residual/compatibility remain visible even if nonzero. It does
+         * not differentiate the selected representative or enable a workflow.
+         */
+        SerialStokesTransposeDiagnostics solve_serial_conservative_transpose(
+          const LinearAlgebra::BlockVector &algebraic_seed,
+          const LinearAlgebra::BlockVector &pressure_mean,
+          LinearAlgebra::BlockVector &adjoint) const;
 
         void
         solve(const LinearAlgebra::BlockVector &right_hand_side,

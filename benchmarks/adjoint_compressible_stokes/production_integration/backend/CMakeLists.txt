@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.13.4)
+find_package(Aspect 3.1.0 REQUIRED HINTS ${Aspect_DIR})
+DEAL_II_INITIALIZE_CACHED_VARIABLES()
+project(serial_transpose_integration)
+add_library(serial_transpose_integration SHARED check.cc)
+ASPECT_SETUP_PLUGIN(serial_transpose_integration)

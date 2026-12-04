@@ -19,6 +19,8 @@
 #include <deal.II/lac/sparsity_tools.h>
 
 #include <cmath>
+#include <aspect/geometry_model/spherical_shell.h>
+#include <deal.II/lac/lapack_full_matrix.h>
 
 namespace aspect
 {
@@ -54,6 +56,103 @@ namespace aspect
              };
     }
 
+
+
+    template <int dim>
+    SerialStokesTransposeDiagnostics StokesAdjointSolver<dim>::solve_serial_conservative_transpose(
+      const LinearAlgebra::BlockVector &rhs,
+      const LinearAlgebra::BlockVector &mean,
+      LinearAlgebra::BlockVector &adjoint) const
+    {
+      AssertThrow(dim==3 && Utilities::MPI::n_mpi_processes(this->get_mpi_communicator())==1
+                  && typeid(this->get_geometry_model())==typeid(GeometryModel::SphericalShell<dim>)
+                  && this->get_parameters().use_conservative_reference_density_discretization
+                  && this->get_fe().base_element(this->introspection().base_elements.velocities).degree==2
+                  && this->get_fe().base_element(this->introspection().base_elements.pressure).degree==1,
+                  ExcMessage("Serial conservative transpose requires a native 3D Q2/Q1 shell on one MPI rank."));
+      const auto view=assembled_linearization();
+      const auto &partition=this->introspection().index_sets.system_partitioning;
+      AssertThrow(rhs.n_blocks()==partition.size() && mean.n_blocks()==partition.size(),
+                  ExcMessage("Serial conservative transpose requires owned full-system seed and mean vectors."));
+      for(unsigned int block=0;block<partition.size();++block)
+        {
+          AssertThrow(!rhs.block(block).has_ghost_elements() && !mean.block(block).has_ghost_elements()
+                      && rhs.block(block).locally_owned_elements()==partition[block]
+                      && mean.block(block).locally_owned_elements()==partition[block],
+                      ExcMessage("Serial conservative transpose input partitions must match the owned system layout."));
+          for(const auto i:partition[block])
+            AssertThrow(std::isfinite(rhs.block(block)[i]) && std::isfinite(mean.block(block)[i])
+                        && (block<2 || rhs.block(block)[i]==0)
+                        && (block==1 || mean.block(block)[i]==0),
+                        ExcMessage("Serial conservative transpose needs finite Stokes-only seed and pressure-only mean."));
+        }
+      const auto nv_check=view.matrix.block(0,0).m(),np_check=view.matrix.block(1,1).m();
+      for(const auto &line:view.constraints.get_lines())
+        AssertThrow(line.entries.empty() && line.inhomogeneity==0
+                    && !(line.index>=nv_check && line.index<nv_check+np_check),
+                    ExcMessage("Serial conservative transpose requires homogeneous Dirichlet constraints and unconstrained pressure."));
+      auto constrained=rhs;view.constraints.set_zero(constrained);constrained-=rhs;
+      AssertThrow(constrained.l2_norm()==0,
+                  ExcMessage("Serial conservative transpose requires an already condensed seed."));
+      double mean_sum=0;
+      for(const auto i:partition[1])mean_sum+=mean.block(1)[i];
+      AssertThrow(std::abs(mean_sum-1)<1e-12,
+                  ExcMessage("Serial conservative transpose mean must preserve constant pressure."));
+      const auto nv=view.matrix.block(0,0).m(),np=view.matrix.block(1,1).m();
+      std::vector<types::global_dof_index> free;
+      for(types::global_dof_index i=0;i<nv+np;++i)
+        if(!view.constraints.is_constrained(i))free.push_back(i);
+      AssertThrow(free.size()<=3500,
+                  ExcMessage("Serial conservative dense transpose exceeds the 3500 free-DoF memory guard."));
+      const unsigned int n=free.size();
+      SerialStokesTransposeDiagnostics diagnostics;
+      diagnostics.free_dofs=n;
+      LAPACKFullMatrix<double> border(n+1);
+      Vector<double> right(n+1),solution(n+1),null(n+1),check(n+1);
+      for(unsigned int i=0;i<n;++i)
+        {
+          const unsigned int b=free[i]>=nv;
+          const auto row=free[i]-(b ? nv:0);
+          right[i]=rhs.block(b)[row];
+          border(i,n)=mean.block(b)[row];
+          border(n,i)=b ? 1/std::sqrt(static_cast<double>(np)):0;
+          for(unsigned int j=0;j<n;++j)
+            {
+              const unsigned int c=free[j]>=nv;
+              border(i,j)=view.matrix.block(c,b).el(free[j]-(c ? nv:0),row);
+            }
+        }
+      auto original=border;
+      border.compute_lu_factorization();
+      solution=right;
+      border.solve(solution);
+      null[n]=1;
+      border.solve(null,true);
+      original.vmult(check,solution);
+      check-=right;
+      diagnostics.augmented_true_residual=check.l2_norm();
+      diagnostics.gauge_multiplier=solution[n];
+      diagnostics.rhs_compatibility=0;
+      double squared=0;
+      for(unsigned int i=0;i<n;++i)
+        {
+          diagnostics.rhs_compatibility+=null[i]*right[i];
+          const double r=check[i]-original(i,n)*solution[n];
+          squared+=r*r;
+        }
+      diagnostics.raw_true_residual=std::sqrt(squared);
+      AssertThrow(diagnostics.augmented_true_residual<1e-9*(1+right.l2_norm())
+                  && std::isfinite(diagnostics.raw_true_residual)
+                  && std::isfinite(diagnostics.rhs_compatibility)
+                  && std::isfinite(diagnostics.gauge_multiplier),
+                  ExcMessage("Serial conservative true augmented transpose residual failed."));
+      LinearAlgebra::BlockVector result(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());
+      result=0;
+      for(unsigned int i=0;i<n;++i)result(free[i])=solution[i];
+      view.constraints.distribute(result);
+      adjoint=result;
+      return diagnostics;
+    }
 
 
     template <int dim>

@@ -1,0 +1,290 @@
+[
+  {
+    "objective": "surface topography",
+    "control": "eta",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "surface topography",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "surface topography",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "control": "eta",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "CMB topography",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "control": "eta",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "mixed topography",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "control": "eta",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "surface geoid",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "eta",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "full geoid",
+    "control": "eta",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "full geoid",
+    "control": "rho",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  },
+  {
+    "objective": "full geoid",
+    "control": "mixed",
+    "differences": {
+      "gradient": 0.0,
+      "fd": 0.0,
+      "orders": 0.0,
+      "raw_residual": 0.0,
+      "augmented_residual": 0.0,
+      "gauge_multiplier": 0.0,
+      "rhs_compatibility": 0.0,
+      "primal_pre_true": 0.0,
+      "primal_post_true": 0.0,
+      "primal_estimated": 0.0
+    }
+  }
+]

@@ -1,0 +1,47 @@
+{
+  "point": [
+    0.12,
+    -0.08
+  ],
+  "rows": [
+    {
+      "direction": "rho",
+      "central_differences": [
+        0.015215657402705557,
+        0.015213559828506154
+      ],
+      "extrapolated": 0.015212860637106354,
+      "gradient": 0.015212860671375571,
+      "error": 3.426921767191171e-11,
+      "passed": true
+    },
+    {
+      "direction": "rho2",
+      "central_differences": [
+        0.0011661901721561618,
+        0.0011666643529603324
+      ],
+      "extrapolated": 0.0011668224132283893,
+      "gradient": 0.001166822405841335,
+      "error": 7.387054292914974e-12,
+      "passed": true
+    }
+  ],
+  "base": {
+    "objective": 0.004445068817322169,
+    "eta": 1.198927201838968e-05,
+    "log_eta": 8.982310768156065e-06,
+    "rho": 0.015212860671375571,
+    "rho2": 0.001166822405841335,
+    "mixed": 0.01522484994339396,
+    "primal_estimated": 2.3644992645488587e-13,
+    "primal_tolerance": 3.048511677956273e-13,
+    "primal_pre_true": 2.364529573133704e-13,
+    "primal_post_true": 0.0001081029471042788,
+    "transpose_augmented_true": 1.7199179237352778e-15,
+    "transpose_raw_true": 1.1575094693482177e-08,
+    "rhs_compatibility": 1.2951843167754995e-07,
+    "gauge_multiplier": 1.295184314938344e-07,
+    "folder": "/tmp/aspect-integration-p4/e2e/0133-nonzero-base"
+  }
+}
