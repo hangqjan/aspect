@@ -16,6 +16,9 @@ def main():
  if not command:p.error('command is required')
  a.output.mkdir(parents=True,exist_ok=True)
  (a.output/'summary.json').unlink(missing_ok=True)
+ interruption=[None]
+ def request_stop(signum,frame):interruption[0]=signum
+ for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,request_stop)
  start=time.monotonic();peak_test=peak_client=0;reason=None;baseline=None
  with (a.output/'command.log').open('w') as log, (a.output/'memory.csv').open('w') as trace:
   writer=csv.DictWriter(trace,fieldnames=['seconds','test_tree_rss_bytes','client_rss_sum_bytes','client_processes']);writer.writeheader()
@@ -32,7 +35,8 @@ def main():
    elapsed=time.monotonic()-start;writer.writerow(dict(seconds=elapsed,test_tree_rss_bytes=test_rss,client_rss_sum_bytes=client_rss,client_processes=len(client)));trace.flush()
    code=proc.poll()
    if code is not None:break
-   if test_rss>a.test_limit_mib*1024**2:reason='test_tree_memory_limit'
+   if interruption[0] is not None:reason='interrupted_by_signal_'+str(interruption[0])
+   elif test_rss>a.test_limit_mib*1024**2:reason='test_tree_memory_limit'
    elif client_rss>a.client_limit_mib*1024**2:reason='client_memory_limit'
    elif client_rss-baseline>a.client_growth_mib*1024**2:reason='client_memory_growth_limit'
    elif elapsed>a.timeout:reason='timeout'

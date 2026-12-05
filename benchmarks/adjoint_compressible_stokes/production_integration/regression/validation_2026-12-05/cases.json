@@ -1,0 +1,280 @@
+[
+  {
+    "name": "contracts",
+    "status": "passed",
+    "seconds": 3.3007582910067867,
+    "peak_test_tree_rss_mib": 136.34375,
+    "run": {
+      "case": "contracts",
+      "status": "passed",
+      "started_utc": "2026-12-05T11:58:42Z",
+      "binary": "/Users/hangqian/projects/aspect/build-adjoint-release/aspect-release",
+      "binary_sha256": "f9c17a101088cfb00767848ec536205c93a9ddae1ebee3401f2194af368ce1ed",
+      "plugins_sha256": {
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_parameter_fixture.release.so": "a15b3dcb314b51b382100e9260890713e6fe253d0eda4e81bfe1078c5be0db8f",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_transaction_audit.release.so": "652319d0054f6805bb070092879cec224edc2013d8e0de64774485647c0f8055",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_fixture.release.so": "e6eef4eaf70abb3a2a4e93002d64153d2f3f172d7aeae3a1a23b77a26149da18",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_quiet_failures.release.so": "5fde90b11837fbe90252e4cbce4e4cd40667724d87f6ad3b26984dde26b81a1e"
+      },
+      "resource_limit_mib": 2048.0,
+      "timeout": 100,
+      "returncode": 0
+    },
+    "checks": {
+      "passed": true,
+      "case": "contracts"
+    }
+  },
+  {
+    "name": "smoke",
+    "status": "passed",
+    "seconds": 5.455899916996714,
+    "peak_test_tree_rss_mib": 227.0625,
+    "run": {
+      "case": "smoke",
+      "status": "passed",
+      "started_utc": "2026-12-05T11:58:46Z",
+      "binary": "/Users/hangqian/projects/aspect/build-adjoint-release/aspect-release",
+      "binary_sha256": "f9c17a101088cfb00767848ec536205c93a9ddae1ebee3401f2194af368ce1ed",
+      "plugins_sha256": {
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_parameter_fixture.release.so": "a15b3dcb314b51b382100e9260890713e6fe253d0eda4e81bfe1078c5be0db8f",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_transaction_audit.release.so": "652319d0054f6805bb070092879cec224edc2013d8e0de64774485647c0f8055",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_fixture.release.so": "e6eef4eaf70abb3a2a4e93002d64153d2f3f172d7aeae3a1a23b77a26149da18",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_quiet_failures.release.so": "5fde90b11837fbe90252e4cbce4e4cd40667724d87f6ad3b26984dde26b81a1e"
+      },
+      "resource_limit_mib": 2048.0,
+      "timeout": 160,
+      "returncode": 0
+    },
+    "checks": {
+      "passed": true,
+      "case": "smoke",
+      "result": {
+        "objective": 0.0034096171973100244,
+        "eta": 2.7909167068984877e-06,
+        "rho": 0.005367088746890707,
+        "rho2": 0.0021210206980043075,
+        "mixed": 0.005369879663597606,
+        "folder": "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/results/smoke-pbmzqf1s/cases/0001-smoke",
+        "primal_estimated": 1.7131470084697798e-13,
+        "primal_tolerance": 3.0457400701916697e-13,
+        "primal_pre_true": 1.713108223624255e-13,
+        "primal_post_true": 0.0001081029471424957,
+        "transpose_augmented_true": 1.3854188861197012e-15,
+        "transpose_raw_true": 5.494358071357636e-09,
+        "rhs_compatibility": -6.147860190375276e-08,
+        "gauge_multiplier": -6.14786021402216e-08
+      },
+      "tolerance": "smoke only: 1e-10 + 1e-7*abs(reference); full Taylor thresholds unchanged"
+    }
+  },
+  {
+    "name": "transactions",
+    "status": "passed",
+    "seconds": 11.428007040987723,
+    "peak_test_tree_rss_mib": 227.53125,
+    "run": {
+      "case": "transactions",
+      "status": "passed",
+      "started_utc": "2026-12-05T11:58:52Z",
+      "binary": "/Users/hangqian/projects/aspect/build-adjoint-release/aspect-release",
+      "binary_sha256": "f9c17a101088cfb00767848ec536205c93a9ddae1ebee3401f2194af368ce1ed",
+      "plugins_sha256": {
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_parameter_fixture.release.so": "a15b3dcb314b51b382100e9260890713e6fe253d0eda4e81bfe1078c5be0db8f",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_transaction_audit.release.so": "652319d0054f6805bb070092879cec224edc2013d8e0de64774485647c0f8055",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_fixture.release.so": "e6eef4eaf70abb3a2a4e93002d64153d2f3f172d7aeae3a1a23b77a26149da18",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_quiet_failures.release.so": "5fde90b11837fbe90252e4cbce4e4cd40667724d87f6ad3b26984dde26b81a1e"
+      },
+      "resource_limit_mib": 2048.0,
+      "timeout": 160,
+      "returncode": 0
+    },
+    "checks": {
+      "passed": true,
+      "case": "transactions",
+      "audit": {
+        "passed": true,
+        "invalid_inputs": 3,
+        "aba_bitwise_equal": true,
+        "state_restore_exact": true
+      }
+    }
+  },
+  {
+    "name": "exports",
+    "status": "passed",
+    "seconds": 8.19776904200262,
+    "peak_test_tree_rss_mib": 256.140625,
+    "run": {
+      "case": "exports",
+      "status": "passed",
+      "started_utc": "2026-12-05T11:59:04Z",
+      "binary": "/Users/hangqian/projects/aspect/build-adjoint-release/aspect-release",
+      "binary_sha256": "f9c17a101088cfb00767848ec536205c93a9ddae1ebee3401f2194af368ce1ed",
+      "plugins_sha256": {
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_parameter_fixture.release.so": "a15b3dcb314b51b382100e9260890713e6fe253d0eda4e81bfe1078c5be0db8f",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_transaction_audit.release.so": "652319d0054f6805bb070092879cec224edc2013d8e0de64774485647c0f8055",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_fixture.release.so": "e6eef4eaf70abb3a2a4e93002d64153d2f3f172d7aeae3a1a23b77a26149da18",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_quiet_failures.release.so": "5fde90b11837fbe90252e4cbce4e4cd40667724d87f6ad3b26984dde26b81a1e"
+      },
+      "resource_limit_mib": 2048.0,
+      "timeout": 160,
+      "returncode": 0
+    },
+    "checks": {
+      "passed": true,
+      "case": "exports",
+      "checks": [
+        {
+          "case": "cbf",
+          "objectives": 1,
+          "q1_rows": 150,
+          "p0_rows": 96,
+          "checks_passed": true
+        },
+        {
+          "case": "multiple",
+          "objectives": 2,
+          "q1_rows": 150,
+          "p0_rows": 96,
+          "checks_passed": true
+        }
+      ]
+    }
+  },
+  {
+    "name": "rejections",
+    "status": "passed",
+    "seconds": 24.895717625011457,
+    "peak_test_tree_rss_mib": 226.796875,
+    "run": {
+      "case": "rejections",
+      "status": "passed",
+      "started_utc": "2026-12-05T11:59:13Z",
+      "binary": "/Users/hangqian/projects/aspect/build-adjoint-release/aspect-release",
+      "binary_sha256": "f9c17a101088cfb00767848ec536205c93a9ddae1ebee3401f2194af368ce1ed",
+      "plugins_sha256": {
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_parameter_fixture.release.so": "a15b3dcb314b51b382100e9260890713e6fe253d0eda4e81bfe1078c5be0db8f",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_transaction_audit.release.so": "652319d0054f6805bb070092879cec224edc2013d8e0de64774485647c0f8055",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_fixture.release.so": "e6eef4eaf70abb3a2a4e93002d64153d2f3f172d7aeae3a1a23b77a26149da18",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_quiet_failures.release.so": "5fde90b11837fbe90252e4cbce4e4cd40667724d87f6ad3b26984dde26b81a1e"
+      },
+      "resource_limit_mib": 2048.0,
+      "timeout": 280,
+      "returncode": 0
+    },
+    "checks": {
+      "passed": true,
+      "case": "rejections",
+      "rejections": 10
+    }
+  },
+  {
+    "name": "parameter_taylor",
+    "status": "passed",
+    "seconds": 61.94340479199309,
+    "peak_test_tree_rss_mib": 228.6875,
+    "run": {
+      "case": "parameter_taylor",
+      "status": "passed",
+      "started_utc": "2026-12-05T11:59:38Z",
+      "binary": "/Users/hangqian/projects/aspect/build-adjoint-release/aspect-release",
+      "binary_sha256": "f9c17a101088cfb00767848ec536205c93a9ddae1ebee3401f2194af368ce1ed",
+      "plugins_sha256": {
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_parameter_fixture.release.so": "a15b3dcb314b51b382100e9260890713e6fe253d0eda4e81bfe1078c5be0db8f",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_transaction_audit.release.so": "652319d0054f6805bb070092879cec224edc2013d8e0de64774485647c0f8055",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_fixture.release.so": "e6eef4eaf70abb3a2a4e93002d64153d2f3f172d7aeae3a1a23b77a26149da18",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_quiet_failures.release.so": "5fde90b11837fbe90252e4cbce4e4cd40667724d87f6ad3b26984dde26b81a1e"
+      },
+      "resource_limit_mib": 2048.0,
+      "timeout": 280,
+      "returncode": 0
+    },
+    "checks": {
+      "passed": true,
+      "case": "parameter_taylor",
+      "ASPECT_processes": 13
+    }
+  },
+  {
+    "name": "inversions",
+    "status": "passed",
+    "seconds": 82.5529065419978,
+    "peak_test_tree_rss_mib": 228.140625,
+    "run": {
+      "case": "inversions",
+      "status": "passed",
+      "started_utc": "2026-12-05T12:00:40Z",
+      "binary": "/Users/hangqian/projects/aspect/build-adjoint-release/aspect-release",
+      "binary_sha256": "f9c17a101088cfb00767848ec536205c93a9ddae1ebee3401f2194af368ce1ed",
+      "plugins_sha256": {
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_parameter_fixture.release.so": "a15b3dcb314b51b382100e9260890713e6fe253d0eda4e81bfe1078c5be0db8f",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_transaction_audit.release.so": "652319d0054f6805bb070092879cec224edc2013d8e0de64774485647c0f8055",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_fixture.release.so": "e6eef4eaf70abb3a2a4e93002d64153d2f3f172d7aeae3a1a23b77a26149da18",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_quiet_failures.release.so": "5fde90b11837fbe90252e4cbce4e4cd40667724d87f6ad3b26984dde26b81a1e"
+      },
+      "resource_limit_mib": 2048.0,
+      "timeout": 580,
+      "returncode": 0
+    },
+    "checks": {
+      "passed": true,
+      "case": "inversions",
+      "ASPECT_processes": 6
+    }
+  },
+  {
+    "name": "extras",
+    "status": "passed",
+    "seconds": 141.41540495799563,
+    "peak_test_tree_rss_mib": 227.625,
+    "run": {
+      "case": "extras",
+      "status": "passed",
+      "started_utc": "2026-12-05T12:02:03Z",
+      "binary": "/Users/hangqian/projects/aspect/build-adjoint-release/aspect-release",
+      "binary_sha256": "f9c17a101088cfb00767848ec536205c93a9ddae1ebee3401f2194af368ce1ed",
+      "plugins_sha256": {
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_parameter_fixture.release.so": "a15b3dcb314b51b382100e9260890713e6fe253d0eda4e81bfe1078c5be0db8f",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_transaction_audit.release.so": "652319d0054f6805bb070092879cec224edc2013d8e0de64774485647c0f8055",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_fixture.release.so": "e6eef4eaf70abb3a2a4e93002d64153d2f3f172d7aeae3a1a23b77a26149da18",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_quiet_failures.release.so": "5fde90b11837fbe90252e4cbce4e4cd40667724d87f6ad3b26984dde26b81a1e"
+      },
+      "resource_limit_mib": 2048.0,
+      "timeout": 880,
+      "returncode": 0
+    },
+    "checks": {
+      "passed": true,
+      "case": "extras",
+      "ASPECT_processes": 4
+    }
+  },
+  {
+    "name": "taylor",
+    "status": "passed",
+    "seconds": 514.6998732919892,
+    "peak_test_tree_rss_mib": 227.71875,
+    "run": {
+      "case": "taylor",
+      "status": "passed",
+      "started_utc": "2026-12-05T12:04:25Z",
+      "binary": "/Users/hangqian/projects/aspect/build-adjoint-release/aspect-release",
+      "binary_sha256": "f9c17a101088cfb00767848ec536205c93a9ddae1ebee3401f2194af368ce1ed",
+      "plugins_sha256": {
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_parameter_fixture.release.so": "a15b3dcb314b51b382100e9260890713e6fe253d0eda4e81bfe1078c5be0db8f",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libmaterial_transaction_audit.release.so": "652319d0054f6805bb070092879cec224edc2013d8e0de64774485647c0f8055",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_fixture.release.so": "e6eef4eaf70abb3a2a4e93002d64153d2f3f172d7aeae3a1a23b77a26149da18",
+        "/Users/hangqian/projects/aspect/build-adjoint-release/compressible_adjoint/libnative_framework_quiet_failures.release.so": "5fde90b11837fbe90252e4cbce4e4cd40667724d87f6ad3b26984dde26b81a1e"
+      },
+      "resource_limit_mib": 2048.0,
+      "timeout": 1780,
+      "returncode": 0
+    },
+    "checks": {
+      "passed": true,
+      "case": "taylor",
+      "ASPECT_processes": 114
+    }
+  }
+]

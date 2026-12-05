@@ -28,7 +28,7 @@ representative viscosity 修正归入 typed P0 control covectors，见 [control 
 | material static before/initial Stokes pointers | 已迁入 `InstantaneousStokesStateCapture` | 一次性 arm/accept、failure invalidation、RAII slot disconnect；native workflow 已从实际 current_linearization_point 与 last normalization adjustment 构建 initial-denormalized 输入，非零初压已验收 |
 | `Prototype::execute` 的反向编排 | 已迁入 `InstantaneousStokesWorkflow::evaluate_prepared_conservative_state` | 正式 prepared stage 集中 N^T/E^T/scaling、backend 与 typed controls；不另建 manager，第七批已接实际 `run()` native 分支及 Objective physical-seed capability；保留原 ScopedSimulatorState/assembled view 职责 |
 | `PROTOTYPE_*` environment-only 物理配置 | 现有 `Adjoint` ParameterHandler 参数组 | 已迁入实际 objective/backend/scaling 参数；控制空间为 typed P0 viscosity/CG1 density；默认行为不变，12 类非法组合明确拒绝 |
-| SciPy 两参数优化 | 保留 small independent benchmark；后续接现有 optimization 模块 | 不将 initial-temperature ROL control 直接重命名为 material control；保留独立 reference oracle |
+| SciPy 两参数优化 | 保留历史 independent reference；第八批已接现有 optimization 模块的材料参数 ROL driver | 不将 initial-temperature ROL control 重命名为 material control；有限维参数已验收，高维 FE optimizer 仍待后续 |
 
 每批迁移只移动一个职责，先对比冻结版本的 value/VJP/residual，再移除重复实现。
 当前建议顺序：normalization → CBF operator/write map → geoid objective → solver/control
@@ -59,9 +59,10 @@ adapter → workflow/参数 → optimizer。详细估计仍见 milestone_v1/PROD
 
 ## 本轮状态
 
-前六批算子正式化以及第七批参数/工作流接线均已完成并保留逐批证据。下一阶段是
-material-specific parameter pullback、通用 optimizer、distributed shell backend 与统一回归入口，
-不再把这些项目描述为已完成，也不将已延后 forward 研究列为当前前置条件。
+前六批算子正式化、第七批参数/工作流接线、第八批有限维材料参数与 native ROL 集成均已完成，
+第九批增加统一 CTest/CI 入口，各批证据独立保留。仍需实际生产材料的 parameter pullback、
+高维 FE metric/regularization 和 distributed shell backend；不将有限维 capability 当作这些内容
+已经通用化，也不将已延后 forward 研究列为当前前置条件。
 本轮未删除未经归档验证的历史输出或独立 numerical oracle。
 
 ## 第八批 — 2026-12-05
@@ -75,3 +76,12 @@ active-bound KKT、真实 rejected trials 与状态/异常恢复均有独立验�
 合成材料 provider 与 truth generator 仍是 benchmark fixture；实际生产材料各自的 parameter
 sampler/pullback、高维 FE metric/regularization、distributed shell backend 和 CI 统一仍未完成。
 旧 initial-temperature optimizer、默认 kernel/forward 入口、冻结 tag 和学习包保持不变。
+
+## 第九批 — 2026-12-05
+
+新增默认关闭的 `ASPECT_TEST_COMPRESSIBLE_ADJOINT`，从主 build/独立 project 注册同一套
+9 项 CTest，分为 5 个快速检查和 4 个完整梯度/反演检查。直接复用原 acceptance driver，
+不修改数学算子或数值阈值。每次 invocation 唯一目录、二进制/library SHA、完整失败证据保留。
+monitor 与外层 adapter 的 SIGTERM/SIGINT 清理路径有独立测试，缺少 library 在启动前拒绝。
+CI workflow 已配置 PR 快速组/手动完整组；本轮只完成本机运行及 workflow 语法检查，未执行
+远端 Linux job。具体命令、验收和限制见 [CTest/CI 报告](regression/README.md)。

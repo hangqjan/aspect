@@ -1095,6 +1095,42 @@ if(EXISTS ${CMAKE_SOURCE_DIR}/tests/CMakeLists.txt
     COMMENT "Running tests ...")
 endif()
 
+# The native compressible material-control regression project is explicitly
+# opt-in. Keep the existing default test inventory and production configuration.
+option(ASPECT_TEST_COMPRESSIBLE_ADJOINT
+  "Configure the validated serial Release compressible adjoint CTest project" OFF)
+if(ASPECT_TEST_COMPRESSIBLE_ADJOINT)
+  if(NOT ASPECT_BUILD_RELEASE)
+    message(FATAL_ERROR "ASPECT_TEST_COMPRESSIBLE_ADJOINT requires a Release ASPECT build.")
+  endif()
+  file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/compressible_adjoint")
+  execute_process(
+    COMMAND ${CMAKE_COMMAND} -G "${ASPECT_TEST_GENERATOR}"
+      -D Aspect_DIR=${CMAKE_BINARY_DIR}
+      -D ASPECT_BINARY=${CMAKE_BINARY_DIR}/aspect-release
+      ${CMAKE_SOURCE_DIR}/benchmarks/adjoint_compressible_stokes/production_integration/regression
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/compressible_adjoint"
+    OUTPUT_FILE "${CMAKE_BINARY_DIR}/compressible_adjoint/setup.log"
+    ERROR_FILE "${CMAKE_BINARY_DIR}/compressible_adjoint/setup-error.log"
+    RESULT_VARIABLE compressible_configure_result)
+  if(NOT compressible_configure_result EQUAL 0)
+    message(FATAL_ERROR "Compressible adjoint regression configuration failed; see compressible_adjoint/setup*.log.")
+  endif()
+  file(APPEND ${CMAKE_BINARY_DIR}/CTestTestfile.cmake "SUBDIRS(compressible_adjoint)\n")
+  add_custom_target(compressible_adjoint_fixtures
+    COMMAND ${CMAKE_COMMAND} --build . --parallel 4
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/compressible_adjoint"
+    DEPENDS ${TARGET_EXE_RELEASE})
+  add_custom_target(run_compressible_adjoint_tests
+    COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -L "^compressible-smoke$"
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/compressible_adjoint"
+    DEPENDS compressible_adjoint_fixtures)
+  add_custom_target(run_compressible_adjoint_nightly
+    COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure -L "^compressible$"
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/compressible_adjoint"
+    DEPENDS compressible_adjoint_fixtures)
+endif()
+
 # Provide the "generate_reference_output" target:
 add_custom_target(generate_reference_output
   COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/cmake/generate_reference_output.sh

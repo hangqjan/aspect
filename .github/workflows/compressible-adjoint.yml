@@ -1,0 +1,76 @@
+name: compressible-adjoint
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: CTest suite
+        type: choice
+        options: [smoke, nightly]
+        default: smoke
+  pull_request:
+    paths:
+      - 'include/aspect/adjoint/**'
+      - 'source/adjoint/**'
+      - 'source/postprocess/adjoint_kernels.cc'
+      - 'source/postprocess/dynamic_topography.cc'
+      - 'source/postprocess/geoid*.cc'
+      - 'source/postprocess/boundary_densities.cc'
+      - 'source/simulator/**'
+      - 'include/aspect/simulator*'
+      - 'include/aspect/simulator/**'
+      - 'include/aspect/postprocess/**'
+      - 'include/aspect/parameters.h'
+      - 'source/parameters.cc'
+      - 'benchmarks/adjoint_compressible_stokes/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/compressible-adjoint.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compressible-adjoint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  serial-release:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      OMP_NUM_THREADS: 1
+      OPENBLAS_NUM_THREADS: 1
+      OMPI_MCA_rmaps_base_oversubscribe: 1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencies (same deal.II backport as the Linux suite)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y software-properties-common
+          sudo add-apt-repository ppa:ginggs/deal.ii-9.6.0-backports
+          sudo apt-get update
+          sudo apt-get install -yq --no-install-recommends libdeal.ii-dev python3
+      - name: Configure validated Release/Epetra scope
+        run: cmake -S . -B build-compressible -DCMAKE_BUILD_TYPE=Release -DASPECT_USE_TPETRA=OFF -DASPECT_TEST_COMPRESSIBLE_ADJOINT=ON
+      - name: Build ASPECT and matching fixtures
+        run: cmake --build build-compressible --target compressible_adjoint_fixtures -j4
+      - name: Test monitor interruption cleanup
+        run: python3 benchmarks/adjoint_compressible_stokes/production_integration/regression/test_guard.py
+      - name: Fast checks
+        if: github.event_name != 'workflow_dispatch' || inputs.suite != 'nightly'
+        run: ctest --test-dir build-compressible -L '^compressible-smoke$' --output-on-failure --output-junit compressible-smoke.xml
+      - name: Full gradient and inversion checks
+        if: github.event_name == 'workflow_dispatch' && inputs.suite == 'nightly'
+        run: ctest --test-dir build-compressible -L '^compressible$' --output-on-failure --output-junit compressible-nightly.xml
+      - name: Preserve logs and per-invocation evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compressible-adjoint-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            compressible-*.xml
+            build-compressible/Testing/
+            build-compressible/compressible*.xml
+            build-compressible/compressible_adjoint/results/
+            build-compressible/compressible_adjoint/setup*.log
+          retention-days: 14
