@@ -1,0 +1,6 @@
+{
+  "passed": true,
+  "invalid_inputs": 3,
+  "aba_bitwise_equal": true,
+  "state_restore_exact": true
+}

@@ -24,7 +24,7 @@ namespace aspect
      * be tested locally without entering ASPECT's top-level MPI abort path.
      */
     inline void
-    validate_initial_temperature_optimization_parameters(
+    validate_bound_constrained_optimization_parameters(
       const unsigned int lbfgs_history_size,
       const double gradient_tolerance,
       const double step_tolerance,
@@ -42,6 +42,14 @@ namespace aspect
         throw std::invalid_argument("Optimization initial trust-region radius must be positive.");
       if (!(lower_bound <= upper_bound))
         throw std::invalid_argument("Optimization lower bound must not exceed upper bound.");
+    }
+    /** Backward-compatible initial-temperature validation entry point. */
+    inline void
+    validate_initial_temperature_optimization_parameters(
+      const unsigned int history, const double gradient, const double step,
+      const double radius, const double lower, const double upper)
+    {
+      validate_bound_constrained_optimization_parameters(history,gradient,step,radius,lower,upper);
     }
   }
 }

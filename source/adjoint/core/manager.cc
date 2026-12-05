@@ -136,6 +136,7 @@ namespace aspect
       Objective::Manager<dim>::declare_parameters (prm);
       InstantaneousStokesWorkflow<dim>::declare_parameters(prm);
       InitialTemperatureOptimization<dim>::declare_parameters(prm);
+      MaterialParameterOptimization<dim>::declare_parameters(prm);
 
       prm.enter_subsection("Adjoint");
       {
@@ -443,6 +444,7 @@ namespace aspect
       objective_manager.initialize_simulator(simulator_object);
       diagnostics_manager.initialize_simulator(simulator_object);
       initial_temperature_optimization.initialize_simulator(simulator_object);
+      material_parameter_optimization.initialize_simulator(simulator_object);
       trajectory_manager.initialize_simulator(simulator_object);
     }
 
@@ -475,6 +477,11 @@ namespace aspect
       use_serial_native_stokes=std::get<0>(instantaneous);frozen_native_material_state=std::get<1>(instantaneous);native_pressure_scaling=std::get<2>(instantaneous);
       objective_manager.parse_parameters(prm);
       initial_temperature_optimization.parse_parameters(prm);
+      material_parameter_optimization.parse_parameters(prm);
+      AssertThrow(!material_parameter_optimization.enabled() || (use_serial_native_stokes && !initial_temperature_optimization.enabled()),
+                  ExcMessage("Material parameter optimization requires serial native conservative and cannot use the initial-temperature optimizer."));
+      AssertThrow(!material_parameter_optimization.enabled() || objective_manager.get_active_plugins().size()==1,
+                  ExcMessage("Material parameter optimization requires exactly one scalar objective."));
       trajectory_manager.parse_parameters(prm);
       AssertThrow(!use_serial_native_stokes || !initial_temperature_optimization.enabled(),
                   ExcMessage("Native material-control workflow cannot use the initial-temperature optimizer."));
@@ -712,6 +719,12 @@ namespace aspect
     Manager<dim>::solve_instantaneous_stokes()
     {
       Assert(simulator != nullptr, ExcInternalError());
+
+      if (material_parameter_optimization.enabled())
+        {
+          material_parameter_optimization.run(*this);
+          return;
+        }
 
       // The steady workflow owns forward postprocessor preparation, objective
       // RHS construction, physical transpose solves, and kernel aggregation.

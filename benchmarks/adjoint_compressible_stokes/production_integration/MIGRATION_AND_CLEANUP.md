@@ -63,3 +63,15 @@ adapter → workflow/参数 → optimizer。详细估计仍见 milestone_v1/PROD
 material-specific parameter pullback、通用 optimizer、distributed shell backend 与统一回归入口，
 不再把这些项目描述为已完成，也不将已延后 forward 研究列为当前前置条件。
 本轮未删除未经归档验证的历史输出或独立 numerical oracle。
+
+## 第八批 — 2026-12-05
+
+已新增显式 MaterialParameterControl capability 和现有 optimization 模块中的进程内
+MaterialParameterOptimization (ROL Lin–More/L-BFGS)，复用 Manager/native workflow，
+不在插件内执行正伴随或优化算法。参数、bounds 和 targets 全部走 PRM。
+见 [材料参数与优化集成报告](material_optimization/README.md)。
+18 组梯度、三类 full-geoid density/viscosity/mixed inversion、非零点参数 Taylor、
+active-bound KKT、真实 rejected trials 与状态/异常恢复均有独立验收。
+合成材料 provider 与 truth generator 仍是 benchmark fixture；实际生产材料各自的 parameter
+sampler/pullback、高维 FE metric/regularization、distributed shell backend 和 CI 统一仍未完成。
+旧 initial-temperature optimizer、默认 kernel/forward 入口、冻结 tag 和学习包保持不变。

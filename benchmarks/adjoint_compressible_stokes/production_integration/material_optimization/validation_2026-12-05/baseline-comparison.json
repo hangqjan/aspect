@@ -1,0 +1,146 @@
+[
+  {
+    "objective": "surface topography",
+    "control": "eta",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 5.691665805329649e-09
+  },
+  {
+    "objective": "surface topography",
+    "control": "rho",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "surface topography",
+    "control": "mixed",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "CMB topography",
+    "control": "eta",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 6.413645614600227e-08
+  },
+  {
+    "objective": "CMB topography",
+    "control": "rho",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "CMB topography",
+    "control": "mixed",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "mixed topography",
+    "control": "eta",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 1.612349724844364e-07
+  },
+  {
+    "objective": "mixed topography",
+    "control": "rho",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "mixed topography",
+    "control": "mixed",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "surface geoid",
+    "control": "eta",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 1.9931902794922962e-09
+  },
+  {
+    "objective": "surface geoid",
+    "control": "rho",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "surface geoid",
+    "control": "mixed",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "eta",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 2.8438751353832004e-09
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "rho",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "CMB geoid",
+    "control": "mixed",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "full geoid",
+    "control": "eta",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 2.0186574634095678e-09
+  },
+  {
+    "objective": "full geoid",
+    "control": "rho",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  },
+  {
+    "objective": "full geoid",
+    "control": "mixed",
+    "value_bitwise_equal": true,
+    "gradient_bitwise_equal": true,
+    "fd_difference": 0.0,
+    "order_difference": 0.0
+  }
+]

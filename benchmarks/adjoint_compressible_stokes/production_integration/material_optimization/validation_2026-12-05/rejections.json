@@ -1,0 +1,52 @@
+[
+  {
+    "name": "legacy-backend",
+    "returncode": 1,
+    "expected_message": "requires serial native conservative"
+  },
+  {
+    "name": "two-objectives",
+    "returncode": 1,
+    "expected_message": "requires exactly one scalar objective"
+  },
+  {
+    "name": "parameter-dimension",
+    "returncode": 1,
+    "expected_message": "names or dimension are invalid"
+  },
+  {
+    "name": "initial-outside-bounds",
+    "returncode": 1,
+    "expected_message": "violate finite bounds"
+  },
+  {
+    "name": "bound-dimension",
+    "returncode": 1,
+    "expected_message": "bound dimension mismatch"
+  },
+  {
+    "name": "inverted-bounds",
+    "returncode": 1,
+    "expected_message": "violate finite bounds"
+  },
+  {
+    "name": "nonfinite",
+    "returncode": 1,
+    "expected_message": "lists must be finite numbers"
+  },
+  {
+    "name": "zero-tolerance",
+    "returncode": 1,
+    "expected_message": "gradient tolerance must be positive"
+  },
+  {
+    "name": "temperature-optimizer",
+    "returncode": 1,
+    "expected_message": "cannot use the initial-temperature optimizer"
+  },
+  {
+    "name": "missing-capability",
+    "returncode": 1,
+    "expected_message": "lacks MaterialParameterControl capability"
+  }
+]

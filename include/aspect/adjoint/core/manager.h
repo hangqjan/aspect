@@ -26,6 +26,7 @@
 #include <aspect/adjoint/objective/objective_functional.h>
 #include <aspect/adjoint/optimization/initial_temperature_control.h>
 #include <aspect/adjoint/optimization/initial_temperature_optimization.h>
+#include <aspect/adjoint/optimization/material_parameter_optimization.h>
 #include <aspect/adjoint/time_dependent/time_dependent_workflow.h>
 #include <aspect/adjoint/time_dependent/trajectory_manager.h>
 #include <aspect/adjoint/diagnostics/diagnostics.h>
@@ -142,6 +143,12 @@ namespace aspect
          */
         void
         solve_instantaneous_stokes();
+
+        /** Material coordinate value/dual pair. Each trial restores Simulator
+         * and material parameters on exit. keep_state commits a fresh final
+         * evaluation for output; ordinary ROL callbacks must leave it false. */
+        std::pair<double,std::vector<double>> evaluate_native_material_parameters(
+          const std::vector<double> &parameters, bool keep_state=false);
 
         /**
          * Return whether the transient temperature adjoint workflow is active.
@@ -467,6 +474,7 @@ namespace aspect
         StokesTermInventory stokes_assembler_inventory;
         Diagnostics::Manager<dim> diagnostics_manager;
         InitialTemperatureOptimization<dim> initial_temperature_optimization;
+        MaterialParameterOptimization<dim> material_parameter_optimization;
         TimeDependentWorkflow<dim> time_dependent_workflow;
         std::vector<std::unique_ptr<ObjectiveResult>> objective_results;
         std::vector<std::unique_ptr<AdjointState>> adjoint_states;
