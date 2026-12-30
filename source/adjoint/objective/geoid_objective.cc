@@ -18,6 +18,7 @@
   <http://www.gnu.org/licenses/>.
 */
 
+#include <aspect/adjoint/objective/automatic_loss.h>
 #include <aspect/adjoint/objective/geoid_objective.h>
 #include <aspect/adjoint/operators/conventional_geoid_operator.h>
 #include <aspect/adjoint/operators/dynamic_topography_boundary_operator.h>
@@ -32,6 +33,8 @@
 #include <deal.II/fe/fe_values.h>
 
 #include <cmath>
+#include <fstream>
+#include <iomanip>
 #include <limits>
 
 namespace aspect
@@ -86,72 +89,62 @@ namespace aspect
 
 
     template <int dim>
-    Postprocess::SphericalHarmonicCoefficients
-    GeoidObjective<dim>::forward_coefficients() const
+    typename GeoidObjective<dim>::Spectrum
+    GeoidObjective<dim>::prediction(Graph &graph) const
     {
-      const std::pair<double, double> context = operator_context();
-      // The conventional model is an additive observation operator
-      //   N_lm = N_lm^rho + I_s N_lm^{h_s} + I_c N_lm^{h_c}.
-      // Compute each physical contribution in the same invariant harmonic
-      // layout and add coefficient-wise. No self-consistent feedback of N onto
-      // boundary deflection is present in this conventional formulation.
-      Postprocess::SphericalHarmonicCoefficients coefficients =
-        Postprocess::compute_density_geoid_harmonics(*this, minimum_degree,
-                                                     maximum_degree, context.first,
-                                                     context.second);
+      const auto context = operator_context();
+      auto total = graph.input(Postprocess::compute_density_geoid_harmonics(
+                                 *this,minimum_degree,maximum_degree,context.first,context.second),
+                               [this,context](const auto &, const auto &seed, Result &out)
+      {
+        out.direct.add_contribution({"","mantle-density geoid harmonic",PhysicalProperty::density},
+                                    Postprocess::compute_density_geoid_transpose(*this,seed,context.first,context.second));
+      });
+      if (!include_surface_topography && !include_cmb_topography)
+        return total;
+
+      const auto &topography = this->get_postprocess_manager().template
+                               get_matching_active_plugin<Postprocess::DynamicTopography<dim>>();
+      const auto &densities = this->get_postprocess_manager().template
+                              get_matching_active_plugin<Postprocess::BoundaryDensities<dim>>();
+      using Side = Postprocess::DynamicTopographyBoundary;
       if (include_surface_topography)
         {
-          // A surface height coefficient carries sheet density
-          // Delta rho_s h_lm. The harmonic helper applies the degree-dependent
-          // Newtonian-potential factor and divides by surface gravity to
-          // convert potential to geoid height.
-          const auto &dynamic_topography = this->get_postprocess_manager().template
-                                           get_matching_active_plugin<Postprocess::DynamicTopography<dim>>();
-          const auto &boundary_densities = this->get_postprocess_manager().template
-                                           get_matching_active_plugin<Postprocess::BoundaryDensities<dim>>();
-          const Postprocess::SphericalHarmonicCoefficients surface_coefficients =
-            Postprocess::compute_surface_topography_geoid_harmonics(
-              *this, dynamic_topography.topography_vector(), minimum_degree, maximum_degree,
-              context.first, context.second, boundary_densities.density_at_top() - density_above);
-          for (unsigned int index = 0; index < coefficients.cosine_coefficients().size(); ++index)
+          const auto surface = graph.input(Postprocess::compute_surface_topography_geoid_harmonics(
+                                             *this,topography.topography_vector(),minimum_degree,maximum_degree,
+                                             context.first,context.second,densities.density_at_top()-density_above),
+                                           [this](const auto &, const auto &seed, Result &out)
+          {
+            this->boundary(out,Side::surface,density_above,[&](auto &dual,double &area,double &pressure)
             {
-              coefficients.cosine(index) += surface_coefficients.cosine(index);
-              coefficients.sine(index) += surface_coefficients.sine(index);
-            }
+              assemble_surface_topography_seed(seed,dual,area,pressure);
+            });
+          });
+          total = graph.sum(total,surface);
         }
       if (include_cmb_topography)
         {
-          // CMB relief is radially continued from r_c to r_s and uses the CMB
-          // density jump with the orientation encoded by the shared helper.
-          // Keeping this contribution separate makes its transpose sign and
-          // radius power independently testable.
-          const auto &dynamic_topography = this->get_postprocess_manager().template
-                                           get_matching_active_plugin<Postprocess::DynamicTopography<dim>>();
-          const auto &boundary_densities = this->get_postprocess_manager().template
-                                           get_matching_active_plugin<Postprocess::BoundaryDensities<dim>>();
-          const auto *geometry_model = dynamic_cast<const GeometryModel::SphericalShell<dim> *>(
-                                         &this->get_geometry_model());
-          AssertThrow(geometry_model != nullptr, ExcInternalError());
-          const Postprocess::SphericalHarmonicCoefficients cmb_coefficients =
-            Postprocess::compute_cmb_topography_geoid_harmonics(
-              *this, dynamic_topography.topography_vector(), minimum_degree, maximum_degree,
-              context.first, geometry_model->inner_radius(), context.second,
-              density_below - boundary_densities.density_at_bottom());
-          for (unsigned int index = 0; index < coefficients.cosine_coefficients().size(); ++index)
+          const auto &shell = dynamic_cast<const GeometryModel::SphericalShell<dim> &>(this->get_geometry_model());
+          const auto cmb = graph.input(Postprocess::compute_cmb_topography_geoid_harmonics(
+                                         *this,topography.topography_vector(),minimum_degree,maximum_degree,
+                                         context.first,shell.inner_radius(),context.second,
+                                         density_below-densities.density_at_bottom()),
+                                       [this](const auto &, const auto &seed, Result &out)
+          {
+            this->boundary(out,Side::cmb,density_below,[&](auto &dual,double &area,double &pressure)
             {
-              coefficients.cosine(index) += cmb_coefficients.cosine(index);
-              coefficients.sine(index) += cmb_coefficients.sine(index);
-            }
+              assemble_cmb_topography_seed(seed,dual,area,pressure);
+            });
+          });
+          total = graph.sum(total,cmb);
         }
-      return coefficients;
+      return total;
     }
-
-
 
     template <int dim>
     void
     GeoidObjective<dim>::assemble_surface_topography_seed(
-      LinearAlgebra::BlockVector &topography_adjoint, double &top_area,
+      const Objective::Harmonics &seed, LinearAlgebra::BlockVector &topography_adjoint, double &top_area,
       double &surface_pressure_weight) const
     {
       const auto &boundary_densities = this->get_postprocess_manager().template
@@ -159,7 +152,7 @@ namespace aspect
       const std::pair<double, double> context = operator_context();
       const Postprocess::SphericalHarmonicCoefficients topography_coefficients =
         Postprocess::compute_surface_topography_geoid_transpose(
-          coefficient_seed(), context.first, context.second,
+          seed, context.first, context.second,
           boundary_densities.density_at_top() - density_above);
       // coefficient_seed is dJ/dN_lm. The harmonic transpose returns the
       // scalar field seed dJ/dh(theta,phi). We next assemble the FE dual vector
@@ -236,7 +229,7 @@ namespace aspect
     template <int dim>
     void
     GeoidObjective<dim>::assemble_cmb_topography_seed(
-      LinearAlgebra::BlockVector &topography_adjoint, double &bottom_area,
+      const Objective::Harmonics &seed, LinearAlgebra::BlockVector &topography_adjoint, double &bottom_area,
       double &bottom_pressure_weight) const
     {
       // This is the CMB analogue of assemble_surface_topography_seed(). The
@@ -251,7 +244,7 @@ namespace aspect
       const std::pair<double, double> context = operator_context();
       const Postprocess::SphericalHarmonicCoefficients topography_coefficients =
         Postprocess::compute_cmb_topography_geoid_transpose(
-          coefficient_seed(), context.first, geometry_model->inner_radius(), context.second,
+          seed, context.first, geometry_model->inner_radius(), context.second,
           density_below - boundary_densities.density_at_bottom());
       const types::boundary_id bottom_boundary_id =
         this->get_geometry_model().translate_symbolic_boundary_name_to_id("bottom");
@@ -315,7 +308,8 @@ namespace aspect
     Postprocess::SphericalHarmonicCoefficients
     GeoidObjective<dim>::coefficient_seed() const
     {
-      Postprocess::SphericalHarmonicCoefficients coefficients = forward_coefficients();
+      Graph graph;
+      auto coefficients = prediction(graph).value();
       // For
       //   J = 1/2 sum_lm w_lm[(C-Cobs)^2+(S-Sobs)^2],
       // the spectral covector is w_lm times the coefficient residual. Reusing
@@ -323,18 +317,10 @@ namespace aspect
       // every downstream transpose.
       for (unsigned int index = 0; index < coefficients.cosine_coefficients().size(); ++index)
         {
-          if(coefficient_residual_scale!=1)
-            {
-              coefficients.cosine(index)=weights[index]*((coefficients.cosine(index)-observed_coefficients.cosine(index))/coefficient_residual_scale)/coefficient_residual_scale;
-              coefficients.sine(index)=weights[index]*((coefficients.sine(index)-observed_coefficients.sine(index))/coefficient_residual_scale)/coefficient_residual_scale;
-              continue;
-            }
-          coefficients.cosine(index) = weights[index]
-                                       * (coefficients.cosine(index)
-                                          - observed_coefficients.cosine(index));
-          coefficients.sine(index) = weights[index]
-                                     * (coefficients.sine(index)
-                                        - observed_coefficients.sine(index));
+          coefficients.cosine(index)=Objective::loss_seed(coefficients.cosine(index),observed_coefficients.cosine(index),
+                                                           coefficient_residual_scale,weights[index],automatic_loss);
+          coefficients.sine(index)=Objective::loss_seed(coefficients.sine(index),observed_coefficients.sine(index),
+                                                         coefficient_residual_scale,weights[index],automatic_loss);
         }
       return coefficients;
     }
@@ -342,88 +328,22 @@ namespace aspect
 
 
     template <int dim>
-    double
-    GeoidObjective<dim>::evaluate() const
+    typename GeoidObjective<dim>::Scalar
+    GeoidObjective<dim>::build(Graph &graph, const bool evaluating) const
     {
-      const Postprocess::SphericalHarmonicCoefficients coefficients = forward_coefficients();
-      double objective = 0.0;
-      // Cosine and sine coefficients are independent real degrees of freedom
-      // under this normalization. Accumulate their weighted Euclidean
-      // misfit; the factor 1/2 cancels the factor 2 in its derivative.
-      for (unsigned int index = 0; index < coefficients.cosine_coefficients().size(); ++index)
+      const auto spectrum = prediction(graph);
+      const auto &coefficients = spectrum.value();
+      if (evaluating && write_coefficients && Utilities::MPI::this_mpi_process(this->get_mpi_communicator())==0)
         {
-          if(coefficient_residual_scale!=1)
-            {
-              const double c=(coefficients.cosine(index)-observed_coefficients.cosine(index))/coefficient_residual_scale;
-              const double t=(coefficients.sine(index)-observed_coefficients.sine(index))/coefficient_residual_scale;
-              objective+=0.5*weights[index]*(c*c+t*t);continue;
-            }
-          const double cosine_residual =
-            coefficients.cosine(index) - observed_coefficients.cosine(index);
-          const double sine_residual =
-            coefficients.sine(index) - observed_coefficients.sine(index);
-          objective += 0.5 * weights[index]
-                       * (cosine_residual * cosine_residual + sine_residual * sine_residual);
+          std::ofstream output(this->get_output_directory()+"geoid_prediction.txt");
+          output<<std::setprecision(17);
+          for (unsigned int i=0;i<coefficients.size();++i)
+            output<<coefficients.cosine(i)<<' '<<coefficients.sine(i)<<'\n';
+          output.close();
+          AssertThrow(output,ExcMessage("Failed writing predicted geoid coefficients."));
         }
-      return objective;
+      return this->loss(graph,spectrum,observed_coefficients,weights,coefficient_residual_scale,automatic_loss);
     }
-
-
-
-    template <int dim>
-    void
-    GeoidObjective<dim>::assemble_adjoint_right_hand_side(
-      LinearAlgebra::BlockVector &rhs) const
-    {
-      if (include_surface_topography)
-        {
-          // Reverse N <- h_s first, obtaining bar h_s, and then reverse the
-          // CBF map h_s <- (u,p,rho,eta). The boundary operator adds only the
-          // state part here; direct rho/eta terms are accumulated separately
-          // in add_direct_kernel_contributions().
-          LinearAlgebra::BlockVector topography_adjoint(
-            this->introspection().index_sets.system_partitioning,
-            this->introspection().index_sets.system_relevant_partitioning,
-            this->get_mpi_communicator());
-          double top_area = 0.0;
-          double surface_pressure_weight = 0.0;
-          assemble_surface_topography_seed(topography_adjoint, top_area, surface_pressure_weight);
-          DynamicTopographyBoundaryOperator<dim>(this->get_simulator()).add_state_transpose(
-            topography_adjoint, top_area, surface_pressure_weight, density_above, rhs,
-            Postprocess::DynamicTopographyBoundary::surface);
-        }
-      if (include_cmb_topography)
-        {
-          // The surface and CMB chains share the same implementation but use
-          // distinct density contrasts, normals, boundary measures, and
-          // pressure-mean corrections.
-          LinearAlgebra::BlockVector topography_adjoint(
-            this->introspection().index_sets.system_partitioning,
-            this->introspection().index_sets.system_relevant_partitioning,
-            this->get_mpi_communicator());
-          double bottom_area = 0.0;
-          double bottom_pressure_weight = 0.0;
-          assemble_cmb_topography_seed(topography_adjoint, bottom_area, bottom_pressure_weight);
-          DynamicTopographyBoundaryOperator<dim>(this->get_simulator()).add_state_transpose(
-            topography_adjoint, bottom_area, bottom_pressure_weight, density_below, rhs,
-            Postprocess::DynamicTopographyBoundary::cmb);
-        }
-      // J depends only on the explicit material-density observation operator.
-      // requires_physical_stokes_adjoint() consequently lets the manager
-      // supply an exactly zero state without a physical Stokes solve.
-      (void)rhs;
-    }
-
-
-
-    template <int dim>
-    bool
-    GeoidObjective<dim>::requires_physical_stokes_adjoint() const
-    {
-      return include_surface_topography || include_cmb_topography;
-    }
-
-
 
     template <int dim>
     std::set<std::string>
@@ -432,58 +352,6 @@ namespace aspect
       if (include_surface_topography || include_cmb_topography)
         return {"dynamic topography", "boundary densities"};
       return {};
-    }
-
-
-
-    template <int dim>
-    void
-    GeoidObjective<dim>::add_direct_kernel_contributions(
-      const std::string &objective_name, KernelRepository<dim> &kernels) const
-    {
-      const std::pair<double, double> context = operator_context();
-      const Postprocess::SphericalHarmonicCoefficients seed = coefficient_seed();
-      const Vector<double> density_kernel =
-        Postprocess::compute_density_geoid_transpose(*this, seed, context.first, context.second);
-      // The volume-density observation is explicit: transpose its solid-
-      // harmonic projection directly into a cellwise density kernel. It does
-      // not require solving the physical Stokes adjoint.
-      kernels.add_contribution({objective_name, "mantle-density geoid harmonic",
-                                PhysicalProperty::density
-                               }, density_kernel);
-      if (include_surface_topography)
-        {
-          // Add the denominator and CBF-residual material derivatives of the
-          // surface topography chain. These are deliberately separate from
-          // the state RHS assembled above to avoid double-counting eta/rho.
-          const auto &dynamic_topography = this->get_postprocess_manager().template
-                                           get_matching_active_plugin<Postprocess::DynamicTopography<dim>>();
-          LinearAlgebra::BlockVector topography_adjoint(
-            this->introspection().index_sets.system_partitioning,
-            this->introspection().index_sets.system_relevant_partitioning,
-            this->get_mpi_communicator());
-          double top_area = 0.0;
-          double surface_pressure_weight = 0.0;
-          assemble_surface_topography_seed(topography_adjoint, top_area, surface_pressure_weight);
-          DynamicTopographyBoundaryOperator<dim>(this->get_simulator()).add_direct_kernel_contributions(
-            topography_adjoint, dynamic_topography.topography_vector(), density_above,
-            objective_name, kernels, Postprocess::DynamicTopographyBoundary::surface);
-        }
-      if (include_cmb_topography)
-        {
-          const auto &dynamic_topography = this->get_postprocess_manager().template
-                                           get_matching_active_plugin<Postprocess::DynamicTopography<dim>>();
-          LinearAlgebra::BlockVector topography_adjoint(
-            this->introspection().index_sets.system_partitioning,
-            this->introspection().index_sets.system_relevant_partitioning,
-            this->get_mpi_communicator());
-          double bottom_area = 0.0;
-          double bottom_pressure_weight = 0.0;
-          assemble_cmb_topography_seed(topography_adjoint, bottom_area, bottom_pressure_weight);
-          DynamicTopographyBoundaryOperator<dim>(this->get_simulator()).add_direct_kernel_contributions(
-            topography_adjoint, dynamic_topography.topography_vector(), density_below,
-            objective_name, kernels, Postprocess::DynamicTopographyBoundary::cmb);
-        }
     }
 
 
@@ -504,6 +372,12 @@ namespace aspect
                             "Comma-separated observed cosine coefficients in shared degree-major order.");
           prm.declare_entry("Observed sine coefficients", "", Patterns::Anything(),
                             "Comma-separated observed sine coefficients in shared degree-major order.");
+          prm.declare_entry("Write derivative RHS","false",Patterns::Bool(),
+                            "Write instantaneous velocity and pressure RHS entries per rank.");
+          prm.declare_entry("Write predicted coefficients","false",Patterns::Bool(),
+                            "Write the latest cosine and sine pairs in degree-major order to geoid_prediction.txt.");
+          prm.declare_entry("Loss derivative backend","analytic",Patterns::Selection("analytic|sacado"),
+                            "Differentiate the scalar loss before the existing observation transpose.");
           prm.declare_entry("Coefficient residual scale","1",Patterns::Double(0),"Positive fixed scale of coefficient residuals; derivatives include its inverse square. Default preserves legacy units.");
           prm.declare_entry("Coefficient weights", "", Patterns::Anything(),
                             "Optional comma-separated nonnegative diagonal weights. One weight applies to both "
@@ -532,6 +406,11 @@ namespace aspect
       {
         prm.enter_subsection("Geoid");
         {
+          this->pending.reset();
+          this->rhs_prefix = prm.get_bool("Write derivative RHS") ? "geoid_rhs_" : "";
+          write_coefficients=prm.get_bool("Write predicted coefficients");
+          automatic_loss=prm.get("Loss derivative backend")=="sacado";
+          if (automatic_loss) Objective::require_sacado();
           coefficient_residual_scale=prm.get_double("Coefficient residual scale");
           AssertThrow(std::isfinite(coefficient_residual_scale) && coefficient_residual_scale>0,ExcMessage("Geoid coefficient residual scale must be positive and finite."));
           minimum_degree = prm.get_integer("Minimum spherical harmonic degree");

@@ -112,8 +112,19 @@ namespace aspect
     template<int dim> void MaterialParameterOptimization<dim>::declare_parameters(ParameterHandler &prm)
     {
       prm.enter_subsection("Adjoint");prm.enter_subsection("Material optimization");
+      prm.declare_entry("Newton transpose solver","dense",
+                        Patterns::Selection("dense|sparse direct|fgmres lower|fgmres upper"),
+                        "Visco Plastic adjoint. MPI requires FGMRES. Dense LAPACK reference, sparse UMFPACK or "
+                        "FGMRES with lower or upper triangular block preconditioning.");
+      prm.declare_entry("Visco Plastic controls","",Patterns::Anything(),
+                        "Opt into instantaneous Newton control. Comma-separated composition:parameter "
+                        "pairs, e.g. background:diff_A, layer:C. Parameters are C, log_C (log ratio to positive input cohesion), phi, diff_A, diff_E, "
+                        "diff_V, disl_A, disl_E, disl_V. See stage6 for coordinate scales.");
+      prm.declare_entry("VP control penalty","0",Patterns::Double(0),
+                        "Add half this coefficient times the squared Euclidean norm of the Visco Plastic "
+                        "control offsets, centered on the unperturbed input model. Zero disables the penalty.");
       prm.declare_entry("Mode","disabled",Patterns::Selection("disabled|evaluate|optimize"),
-                        "Opt-in Euclidean material-parameter evaluation/ROL optimization for the serial native conservative backend. Requires a material capability; no generic material derivatives are inferred.");
+                        "Euclidean material evaluation and ROL optimization for serial native conservative or explicit Visco Plastic controls.");
       prm.declare_entry("Initial parameters","",Patterns::Anything(),"Finite comma-separated coordinates; empty uses the material provider's initial parameters.");
       prm.declare_entry("Lower bounds","-0.3",Patterns::Anything(),"One finite bound broadcast to all parameters, or one per coordinate.");
       prm.declare_entry("Upper bounds","0.3",Patterns::Anything());
@@ -128,6 +139,13 @@ namespace aspect
     template<int dim> void MaterialParameterOptimization<dim>::parse_parameters(ParameterHandler &prm)
     {
       prm.enter_subsection("Adjoint");prm.enter_subsection("Material optimization");
+      newton_transpose_solver=prm.get("Newton transpose solver");
+      rheology_controls=Utilities::split_string_list(prm.get("Visco Plastic controls"));
+      AssertThrow(newton_transpose_solver=="dense" || !rheology_controls.empty(),
+                  ExcMessage("Sparse Newton transpose requires Visco Plastic controls."));
+      vp_control_penalty=prm.get_double("VP control penalty");
+      AssertThrow(std::isfinite(vp_control_penalty) && (vp_control_penalty==0. || !rheology_controls.empty()),
+                  ExcMessage("VP control penalty requires finite weight and Visco Plastic controls."));
       mode=prm.get("Mode");initial=parameter_list(prm.get("Initial parameters"));
       lower=parameter_list(prm.get("Lower bounds"));upper=parameter_list(prm.get("Upper bounds"));
       maximum_iterations=prm.get_integer("Maximum iterations");history_size=prm.get_integer("L-BFGS history size");
@@ -142,13 +160,19 @@ namespace aspect
 
     template<int dim> void MaterialParameterOptimization<dim>::run(Manager<dim> &manager) const
     {
-      AssertThrow(enabled() && Utilities::MPI::n_mpi_processes(this->get_mpi_communicator())==1,
-                  ExcMessage("Material optimization supports only explicit serial native conservative execution."));
+      const auto comm=this->get_mpi_communicator();
+      const bool writer=Utilities::MPI::this_mpi_process(comm)==0;
+      AssertThrow(enabled() && (Utilities::MPI::n_mpi_processes(comm)==1 ||
+                  (!rheology_controls.empty() && (newton_transpose_solver=="fgmres lower" ||
+                                                 newton_transpose_solver=="fgmres upper"))),
+                  ExcMessage("MPI material optimization requires Visco Plastic controls and FGMRES."));
       const auto *control=dynamic_cast<const MaterialParameterControl<dim> *>(&this->get_material_model());
-      AssertThrow(control!=nullptr,ExcMessage("Material model lacks MaterialParameterControl capability."));
-      auto m=initial.empty() ? control->parameters():initial;
-      const auto names=control->parameter_names();
-      AssertThrow(!m.empty() && m.size()==control->parameters().size() && names.size()==m.size()
+      const bool nonlinear = !rheology_controls.empty();
+      AssertThrow(nonlinear || control!=nullptr,ExcMessage("Material model lacks MaterialParameterControl capability."));
+      const auto names = nonlinear ? rheology_controls : control->parameter_names();
+      const auto base = nonlinear ? std::vector<double>(names.size(),0.) : control->parameters();
+      auto m=initial.empty() ? base:initial;
+      AssertThrow(!m.empty() && m.size()==base.size() && names.size()==m.size()
                   && std::set<std::string>(names.begin(),names.end()).size()==names.size(),ExcMessage("Material parameter names or dimension are invalid."));
       auto lo=lower,hi=upper;
       if(lo.size()==1)lo.resize(m.size(),lo[0]);
@@ -158,8 +182,24 @@ namespace aspect
         AssertThrow(std::isfinite(m[i]) && lo[i]<=m[i] && m[i]<=hi[i] && !names[i].empty()
                     && names[i].find_first_of("\n\r")==std::string::npos,ExcMessage("Initial material parameters violate finite bounds or names are invalid."));
       const auto folder=this->get_output_directory();
-      std::ofstream evaluations(folder+"material_evaluations.csv"),accepted(folder+"material_accepted.csv"),labels(folder+"material_parameter_names.txt");
-      AssertThrow(evaluations && accepted && labels,ExcMessage("Cannot open material optimization journals."));
+      // ROL coordinates are replicated. Only rank zero owns the journals.
+      std::ofstream eval_file,accept_file,label_file;
+      struct Discard : std::streambuf
+      {
+        int_type overflow(int_type c) override {return traits_type::not_eof(c);}
+      } buffer;
+      std::ostream sink(&buffer);
+      if (writer)
+        {
+          eval_file.open(folder+"material_evaluations.csv");
+          accept_file.open(folder+"material_accepted.csv");
+          label_file.open(folder+"material_parameter_names.txt");
+        }
+      AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(!writer || (eval_file && accept_file && label_file)),comm),
+                  ExcMessage("Cannot open material optimization journals."));
+      std::ostream &evaluations=writer ? static_cast<std::ostream &>(eval_file) : sink;
+      std::ostream &accepted=writer ? static_cast<std::ostream &>(accept_file) : sink;
+      std::ostream &labels=writer ? static_cast<std::ostream &>(label_file) : sink;
       write_header(evaluations,m.size(),false);write_header(accepted,m.size(),true);
       for(unsigned int i=0;i<names.size();++i)labels<<i<<'\t'<<names[i]<<'\n';
       MaterialObjective<dim> objective(manager,evaluations,accepted);
@@ -182,7 +222,8 @@ namespace aspect
           ROL::Ptr<ROL::Secant<double>> secant=lbfgs;
           ROL::TypeB::LinMoreAlgorithm<double> algorithm(parameters,secant);
           std::ostringstream log;algorithm.run(x,g,objective,bounds,log);
-          std::ofstream algorithm_log(folder+"material_rol.log");algorithm_log<<log.str();
+          if (writer)
+            std::ofstream(folder+"material_rol.log")<<log.str();
           const auto state=algorithm.getState();iterations=state->iter;status=static_cast<int>(state->statusFlag);
           optimizer_value=state->value;projected_norm=state->gnorm;
         }
@@ -202,8 +243,12 @@ namespace aspect
       const double difference=std::abs(final.first-optimizer_value);
       AssertThrow(difference<=128*std::numeric_limits<double>::epsilon()*std::max(1.0,std::abs(final.first)),
                   ExcMessage("Final fresh material objective differs from optimizer value."));
-      std::ofstream summary(folder+"material_optimization.csv");
-      AssertThrow(summary.good(),ExcMessage("Cannot write material optimization summary."));
+      std::ofstream summary;
+      if (writer)
+        summary.open(folder+"material_optimization.csv");
+      AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(!writer || summary.good()),comm),ExcMessage("Cannot write material optimization summary."));
+      if (!writer)
+        return;
       summary<<"mode,iterations,rol_status,projected_gradient_norm,callback_evaluations,cache_hits,fresh_value_difference,fresh_gradient_difference,loss,euclidean_gradient_norm";
       for(unsigned int i=0;i<m.size();++i)summary<<",parameter_"<<i;
       for(unsigned int i=0;i<m.size();++i)summary<<",gradient_"<<i;

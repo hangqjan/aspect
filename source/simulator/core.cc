@@ -2061,7 +2061,10 @@ namespace aspect
 
             case NonlinearSolver::single_Advection_iterated_Newton_Stokes:
             {
-              solve_single_advection_iterated_newton_stokes(/*use_newton_iterations =*/ true);
+              if (adjoint_manager->nonlinear_material_control_enabled())
+                adjoint_manager->solve_instantaneous_stokes();
+              else
+                solve_single_advection_iterated_newton_stokes(/*use_newton_iterations =*/ true);
               break;
             }
 

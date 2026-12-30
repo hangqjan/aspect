@@ -15,6 +15,20 @@ namespace aspect
     Manager<dim>::evaluate_native_material_parameters(const std::vector<double> &parameters,
                                                       const bool keep_state)
     {
+      if (nonlinear_material_control_enabled())
+        {
+          // Apply the prior once, after combining all observation paths.
+          // Trial evaluations and the final fresh evaluation share this map.
+          auto result=evaluate_visco_plastic_parameters(parameters,keep_state);
+          const double alpha=material_parameter_optimization.vp_control_penalty;
+          if (alpha>0.)
+            for (unsigned int i=0;i<parameters.size();++i)
+              {
+                result.first+=.5*alpha*parameters[i]*parameters[i];
+                result.second.at(i)+=alpha*parameters[i];
+              }
+          return result;
+        }
       AssertThrow(use_serial_native_stokes && frozen_native_material_state,
                   ExcMessage("Material parameter evaluation requires the frozen serial native backend."));
       auto *control = dynamic_cast<MaterialParameterControl<dim> *>(simulator->material_model.get());

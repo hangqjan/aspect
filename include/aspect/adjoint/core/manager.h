@@ -144,6 +144,11 @@ namespace aspect
         void
         solve_instantaneous_stokes();
 
+        bool nonlinear_material_control_enabled() const
+        {
+          return !material_parameter_optimization.rheology_controls.empty();
+        }
+
         /** Material coordinate value/dual pair. Each trial restores Simulator
          * and material parameters on exit. keep_state commits a fresh final
          * evaluation for output; ordinary ROL callbacks must leave it false. */
@@ -297,6 +302,8 @@ namespace aspect
         complete_initial_temperature_control_gradient(LinearAlgebra::Vector &l2_gradient);
 
       private:
+        std::pair<double,std::vector<double>> evaluate_visco_plastic_parameters(
+          const std::vector<double> &parameters, bool keep_state);
         friend class TimeDependentWorkflow<dim>;
         friend class TrajectoryManager<dim>;
         friend class Diagnostics::InitialTemperatureOptimizationChecks<dim>;

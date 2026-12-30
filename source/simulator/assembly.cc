@@ -33,6 +33,7 @@
 
 #include <aspect/simulator/solver/stokes_matrix_free.h>
 #include <aspect/adjoint/core/manager.h>
+#include <aspect/material_model/reference_profile_visco_plastic.h>
 
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/base/work_stream.h>
@@ -91,9 +92,12 @@ namespace aspect
                                "additional RHS, dilation, elasticity, melt and BFBT are unsupported."));
         const auto dependence = material_model->get_model_dependence();
         const auto forbidden = MaterialModel::NonlinearDependence::pressure | MaterialModel::NonlinearDependence::strain_rate;
-        AssertThrow(dependence.viscosity != MaterialModel::NonlinearDependence::uninitialized
+        const bool bordered_vp = dynamic_cast<const MaterialModel::ReferenceProfileViscoPlastic<dim> *>(material_model.get()) &&
+                                 adjoint_manager->nonlinear_material_control_enabled() &&
+                                 parameters.nonlinear_solver == Parameters<dim>::NonlinearSolver::no_Advection_adjoint_Stokes;
+        AssertThrow(bordered_vp || (dependence.viscosity != MaterialModel::NonlinearDependence::uninitialized
                     && dependence.density != MaterialModel::NonlinearDependence::uninitialized
-                    && (dependence.viscosity & forbidden) == 0 && (dependence.density & forbidden) == 0,
+                    && (dependence.viscosity & forbidden) == 0 && (dependence.density & forbidden) == 0),
                     ExcMessage("Conservative reference-density weak form requires frozen pressure/strain-independent viscosity and density."));
         AssertThrow(boundary_velocity_manager.get_prescribed_boundary_velocity_indicators().empty()
                     && boundary_traction_manager.get_prescribed_boundary_traction_indicators().empty(),

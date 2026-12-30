@@ -28,6 +28,10 @@ namespace aspect
         double integrate_boundary(bool bottom,LinearAlgebra::BlockVector *nodal_seed) const;
         std::vector<ConservativeCBFResult<dim>> direct_paths() const;
         Functions::ParsedFunction<dim> surface_target,cmb_target;
+        struct Sample {Point<dim> position; double height;};
+        std::array<std::vector<Sample>,2> observations;
+        bool write_samples=false,write_patches=false;
+        bool automatic_loss=false;
         double surface_weight=1,cmb_weight=0;
         mutable std::unique_ptr<ConservativeCBFControls<dim>> controls;
         mutable std::unique_ptr<ConservativeCBFControlGradients> last_gradients;

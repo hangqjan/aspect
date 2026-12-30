@@ -21,7 +21,7 @@
 #ifndef _aspect_adjoint_objective_geoid_objective_h
 #define _aspect_adjoint_objective_geoid_objective_h
 
-#include <aspect/adjoint/objective/objective_functional.h>
+#include <aspect/adjoint/objective/graph_objective.h>
 #include <aspect/postprocess/geoid_harmonics.h>
 
 namespace aspect
@@ -36,8 +36,7 @@ namespace aspect
      * observation-operator transpose.
      */
     template <int dim>
-    class GeoidObjective : public Objective::Interface<dim>,
-      public Objective::InstantaneousInterface<dim>, public Objective::NativeConservativeInterface<dim>
+    class GeoidObjective : public Objective::GraphObjective<dim>, public Objective::NativeConservativeInterface<dim>
     {
       public:
         static
@@ -46,43 +45,33 @@ namespace aspect
 
         void
         parse_parameters (ParameterHandler &prm) override;
-
-        double
-        evaluate() const override;
-
-        /** Assemble all enabled dynamic-topography contributions to the physical Stokes adjoint. */
-        void
-        assemble_adjoint_right_hand_side(LinearAlgebra::BlockVector &right_hand_side) const override;
-
-        bool
-        requires_physical_stokes_adjoint() const override;
-
-        std::set<std::string>
-        required_forward_postprocessors() const override;
-
-        void
-        add_direct_kernel_contributions(const std::string &objective_name,
-                                        KernelRepository<dim> &kernels) const override;
-
+        std::set<std::string> required_forward_postprocessors() const override;
         Objective::NativeConservativeSeed<dim> native_conservative_seed() const override;
 
       private:
+        using Base = Objective::GraphObjective<dim>;
+        using Graph = typename Base::Graph;
+        using Result = typename Base::Result;
+        using Scalar = typename Base::Scalar;
+        Scalar build(Graph &, bool evaluating) const override;
         /** Return the spherical-shell radius and the surface gravity magnitude. */
         std::pair<double, double>
         operator_context() const;
 
-        Postprocess::SphericalHarmonicCoefficients
-        forward_coefficients() const;
+        using Spectrum = typename Base::Spectrum;
+        Spectrum prediction(Graph &) const;
 
         /** Assemble the G0-compatible seed for the surface topography branch. */
         void
-        assemble_surface_topography_seed(LinearAlgebra::BlockVector &topography_adjoint,
+        assemble_surface_topography_seed(const Objective::Harmonics &seed,
+                                         LinearAlgebra::BlockVector &topography_adjoint,
                                          double &top_area,
                                          double &surface_pressure_weight) const;
 
         /** Assemble the G0-compatible seed for the CMB topography branch. */
         void
-        assemble_cmb_topography_seed(LinearAlgebra::BlockVector &topography_adjoint,
+        assemble_cmb_topography_seed(const Objective::Harmonics &seed,
+                                         LinearAlgebra::BlockVector &topography_adjoint,
                                      double &bottom_area,
                                      double &bottom_pressure_weight) const;
 
@@ -90,6 +79,8 @@ namespace aspect
         Postprocess::SphericalHarmonicCoefficients
         coefficient_seed() const;
 
+        bool write_coefficients=false;
+        bool automatic_loss=false;
         double coefficient_residual_scale=1;
         unsigned int minimum_degree;
         unsigned int maximum_degree;

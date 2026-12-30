@@ -14,7 +14,7 @@ def main():
     base=base.replace(line,line.replace(' = ',' = '+str(a.quiet_plugin)+', ',1))
     cases=[
         ('legacy-backend',base.replace('Backend = serial native conservative','Backend = existing'),'requires serial native conservative'),
-        ('two-objectives',re.sub(r'set List of objectives = [^\n]+','set List of objectives = geoid, conservative CBF misfit',base),'requires exactly one scalar objective'),
+        ('two-objectives',re.sub(r'set List of objectives = [^\n]+','set List of objectives = geoid, conservative CBF misfit',base),'requires a scalar objective or the closed VP CBF and geoid pair'),
         ('parameter-dimension',base.replace('set Initial parameters = 0, 0, 0','set Initial parameters = 0, 0'),'names or dimension are invalid'),
         ('initial-outside-bounds',base.replace('set Initial parameters = 0, 0, 0','set Initial parameters = 0.4, 0, 0'),'violate finite bounds'),
         ('bound-dimension',base+'\nsubsection Adjoint\nsubsection Material optimization\nset Lower bounds = -0.3,-0.3\nend\nend\n','bound dimension mismatch'),

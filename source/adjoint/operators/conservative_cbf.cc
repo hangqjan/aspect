@@ -6,6 +6,7 @@
 #include <aspect/postprocess/dynamic_topography.h>
 #include <aspect/postprocess/boundary_pressures.h>
 #include <aspect/simulator.h>
+#include <aspect/utilities.h>
 #include <aspect/geometry_model/box.h>
 #include <aspect/geometry_model/spherical_shell.h>
 #include <sstream>
@@ -24,7 +25,7 @@ namespace aspect
                                                                              const Postprocess::DynamicTopographyBoundary boundary) const
     {
       if (typeid(this->get_geometry_model())==typeid(GeometryModel::SphericalShell<dim>))
-        return apply_native_shell(seed, boundary);
+        return apply_native_shell(&seed, boundary, nullptr, 0.);
       const auto &intro=this->introspection();
       const auto &fe=this->get_fe();
       const auto comm=this->get_mpi_communicator();
@@ -271,8 +272,23 @@ namespace aspect
       result.physical_state_dual.compress(VectorOperation::add);
       return result;
     }
-    template<int dim> ConservativeCBFResult<dim> ConservativeCBF<dim>::apply_native_shell(const LinearAlgebra::BlockVector &seed,
-                                                                             const Postprocess::DynamicTopographyBoundary boundary) const
+
+    template<int dim>
+    ConservativeCBFResult<dim> ConservativeCBF<dim>::apply_reduced_stress(
+      const Postprocess::SphericalHarmonicCoefficients &seed,
+      const Postprocess::DynamicTopographyBoundary boundary, const double radius) const
+    {
+      AssertThrow(dim==3 && radius>0 && std::isfinite(radius),
+                  ExcMessage("Reduced stress requires a three-dimensional shell with positive radius."));
+      return apply_native_shell(nullptr,boundary,&seed,radius);
+    }
+
+    template<int dim>
+    ConservativeCBFResult<dim> ConservativeCBF<dim>::apply_native_shell(
+      const LinearAlgebra::BlockVector *height,
+      const Postprocess::DynamicTopographyBoundary boundary,
+      const Postprocess::SphericalHarmonicCoefficients *stress,
+      const double radius) const
     {
       const auto &intro=this->introspection();
       const auto &fe=this->get_fe();
@@ -321,13 +337,6 @@ namespace aspect
         result=v;
         return result;
       };
-      bool valid=seed.n_blocks()==intro.index_sets.system_partitioning.size();
-      if (valid)for (unsigned int b=0; b<seed.n_blocks(); ++b)
-          {
-            valid &= seed.block(b).locally_owned_elements()==intro.index_sets.system_partitioning[b];
-            for (const auto i:seed.block(b).locally_owned_elements())valid &= std::isfinite(seed.block(b)[i]) && (b==intro.block_indices.temperature || seed.block(b)[i]==0);
-          }
-      AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid),comm)==1,ExcMessage("CBF requires a finite owned nodal topography dual, zero outside the temperature carrier."));
       ConservativeCBFResult<dim> result;
       result.physical_state_dual=owned();
       begin_add(result.physical_state_dual);
@@ -339,6 +348,124 @@ namespace aspect
       FEValues<dim> volume(this->get_mapping(),fe,quadrature,update_values|update_gradients|update_quadrature_points|update_JxW_values);
       FEFaceValues<dim> mass_face(this->get_mapping(),fe,gll,update_values|update_JxW_values);
       FEFaceValues<dim> mean(this->get_mapping(),fe,intro.face_quadratures.pressure,update_values|update_JxW_values);
+      // Both topography and reduced stress feed the same CBF residual
+      // transpose. pressure_dual includes the boundary mean normalization.
+      const auto finish = [&](const LinearAlgebra::BlockVector &bar, const double pressure_dual)
+      {
+        StokesAdjointSolver<dim> access(const_cast<Simulator<dim>&>(this->get_simulator()));
+        const auto &terms=access.assembled_stokes_terms();
+        StokesCoefficientPullback<dim> coefficient_pullback(terms, {},standard_stokes_coefficient_derivatives<dim>());
+        const bool compressible=this->get_material_model().is_compressible();
+        const auto nq=quadrature.size();
+        std::vector<SymmetricTensor<2,dim>> eps_bar(nq);
+        std::vector<double> div_bar(nq),div_u(nq);
+        std::vector<Tensor<1,dim>> velocity_bar(nq);
+        for (const auto &cell:this->get_dof_handler().active_cell_iterators())if (cell->is_locally_owned() && face_index(cell)!=numbers::invalid_unsigned_int)
+            {
+              volume.reinit(cell);
+              mean.reinit(cell,face_index(cell));
+              MaterialModel::MaterialModelInputs<dim> in(volume,cell,intro,this->get_solution());
+              MaterialModel::MaterialModelOutputs<dim> out(nq,intro.n_compositional_fields);
+              in.requested_properties=MaterialModel::MaterialProperties::density|MaterialModel::MaterialProperties::viscosity;
+              this->get_material_model().evaluate(in,out);
+              volume[intro.extractors.velocities].get_function_symmetric_gradients(bar,eps_bar);
+              volume[intro.extractors.velocities].get_function_divergences(bar,div_bar);
+              volume[intro.extractors.velocities].get_function_values(bar,velocity_bar);
+              volume[intro.extractors.velocities].get_function_divergences(this->get_solution(),div_u);
+              std::vector<StokesCoefficientPoint<dim>> points(nq);
+              std::vector<StokesResidualCotangent<dim>> cotangents(nq);
+              Vector<double> local(fe.dofs_per_cell);
+              for (unsigned int q=0; q<nq; ++q)
+                {
+                  points[q].strain_rate=in.strain_rate[q];
+                  points[q].divergence=div_u[q];
+                  points[q].velocity=in.velocity[q];
+                  points[q].JxW=volume.JxW(q);
+                  points[q].gravity=this->get_gravity_model().gravity_vector(volume.quadrature_point(q));
+                  points[q].reference_density=this->get_adiabatic_conditions().density(volume.quadrature_point(q));
+                  cotangents[q].velocity=velocity_bar[q];
+                  cotangents[q].strain_rate=eps_bar[q];
+                  cotangents[q].divergence=div_bar[q];
+                  cotangents[q].pressure_gradient=Tensor<1,dim>();
+                  for (unsigned int i=0; i<fe.dofs_per_cell; ++i)
+                    local[i]+=(2*out.viscosities[q]*stokes_strain_pair(eps_bar[q],div_bar[q],volume[intro.extractors.velocities].symmetric_gradient(i,q),volume[intro.extractors.velocities].divergence(i,q),compressible)
+                               -volume[intro.extractors.pressure].value(i,q)*div_bar[q])*volume.JxW(q);
+                }
+              for (unsigned int q=0; q<mean.n_quadrature_points; ++q)for (unsigned int i=0; i<fe.dofs_per_cell; ++i)local[i]+=pressure_dual*mean[intro.extractors.pressure].value(i,q)*mean.JxW(q);
+              cell->distribute_local_to_global(local,result.physical_state_dual);
+              MaterialModelOutputAdjoints<dim> material(nq);
+              StokesReferenceSampleAdjoints reference(nq);
+              coefficient_pullback.add(terms, {}, {points,cotangents,access.assembled_linearization().pressure_scaling,StokesCoefficientSampling::unaveraged},material,reference);
+              CBFMaterialCovectors<dim> seeds;
+              seeds.cell=cell;
+              seeds.volume_points=volume.get_quadrature_points();
+              seeds.viscosity=std::move(material.viscosities);
+              seeds.volume_density=std::move(material.densities);
+              result.material.push_back(std::move(seeds));
+            }
+        result.physical_state_dual.compress(VectorOperation::add);
+      };
+      if (stress)
+        {
+          // The forward provider samples vector traction at Gauss points.
+          // Assemble its dual there, then invert the diagonal GLL mass.
+          FEFaceValues<dim> face(this->get_mapping(),fe,QGauss<dim-1>(3),
+                                  update_values|update_quadrature_points|update_normal_vectors|update_JxW_values);
+          double area=0., mean_seed=0.;
+          for (const auto &cell:this->get_dof_handler().active_cell_iterators())
+            if (cell->is_locally_owned() && face_index(cell)!=numbers::invalid_unsigned_int)
+              {
+                const auto f=face_index(cell);
+                for (const auto other:cell->face_indices())
+                  AssertThrow(other==f || !cell->at_boundary(other),
+                              ExcMessage("Reduced stress requires distinct surface and CMB cell layers."));
+                face.reinit(cell,f);
+                mass_face.reinit(cell,f);
+                mean.reinit(cell,f);
+                Vector<double> local(fe.dofs_per_cell),diagonal(fe.dofs_per_cell);
+                for (unsigned int q=0;q<face.n_quadrature_points;++q)
+                  {
+                    const auto pos=Utilities::Coordinates::cartesian_to_spherical_coordinates(face.quadrature_point(q));
+                    const double weight=-stress->evaluate(pos[2],pos[1])*face.JxW(q)/(radius*radius);
+                    mean_seed+=weight;
+                    for (unsigned int i=0;i<fe.dofs_per_cell;++i)
+                      local[i]+=weight*(face[intro.extractors.velocities].value(i,q)*face.normal_vector(q));
+                  }
+                for (unsigned int q=0;q<gll.size();++q)
+                  for (unsigned int i=0;i<fe.dofs_per_cell;++i)
+                    diagonal[i]+=mass_face[intro.extractors.velocities].value(i,q).norm_square()*mass_face.JxW(q);
+                for (unsigned int q=0;q<mean.n_quadrature_points;++q)
+                  area+=mean.JxW(q);
+                cell->distribute_local_to_global(local,bar_r);
+                cell->distribute_local_to_global(diagonal,mass);
+              }
+          mass.compress(VectorOperation::add);
+          bar_r.compress(VectorOperation::add);
+          area=Utilities::MPI::sum(area,comm);
+          AssertThrow(area>0.,ExcMessage("Empty reduced-stress boundary."));
+          double minimum=std::numeric_limits<double>::infinity();
+          for (const auto index:mass.locally_owned_elements())
+            {
+              const double m=mass[index];
+              const double v=bar_r[index];
+              if (m>1.e-15) minimum=std::min(minimum,m);
+              bar_r[index]=m>1.e-15 ? v/m : 0.;
+            }
+          bar_r.compress(VectorOperation::insert);
+          result.minimum_active_mass=Utilities::MPI::min(minimum,comm);
+          finish(ghost(bar_r),Utilities::MPI::sum(mean_seed,comm)/area);
+          return result;
+        }
+
+      Assert(height!=nullptr,ExcInternalError());
+      const auto &seed=*height;
+      bool valid=seed.n_blocks()==intro.index_sets.system_partitioning.size();
+      if (valid)for (unsigned int b=0; b<seed.n_blocks(); ++b)
+          {
+            valid &= seed.block(b).locally_owned_elements()==intro.index_sets.system_partitioning[b];
+            for (const auto i:seed.block(b).locally_owned_elements())valid &= std::isfinite(seed.block(b)[i]) && (b==intro.block_indices.temperature || seed.block(b)[i]==0);
+          }
+      AssertThrow(Utilities::MPI::min(static_cast<unsigned int>(valid),comm)==1,ExcMessage("CBF requires a finite owned nodal topography dual, zero outside the temperature carrier."));
       const auto support_points=fe.base_element(intro.base_elements.temperature).get_unit_face_support_points();
       FEFaceValues<dim> support(this->get_mapping(),fe,Quadrature<dim-1>(support_points),update_values|update_gradients|update_normal_vectors|update_quadrature_points);
       struct Node
@@ -517,59 +644,7 @@ namespace aspect
       double minimum_mass=std::numeric_limits<double>::infinity();
       for (unsigned int b=0; b<mass.n_blocks(); ++b)for (const auto i:mass.block(b).locally_owned_elements())if (mass.block(b)[i]>1e-15)minimum_mass=std::min(minimum_mass,static_cast<double>(mass.block(b)[i]));
       result.minimum_active_mass=Utilities::MPI::min(minimum_mass,comm);
-      StokesAdjointSolver<dim> access(const_cast<Simulator<dim>&>(this->get_simulator()));
-      const auto &terms=access.assembled_stokes_terms();
-      StokesCoefficientPullback<dim> coefficient_pullback(terms, {},standard_stokes_coefficient_derivatives<dim>());
-      const bool compressible=this->get_material_model().is_compressible();
-      const auto nq=quadrature.size();
-      std::vector<SymmetricTensor<2,dim>> eps_bar(nq);
-      std::vector<double> div_bar(nq),div_u(nq);
-      std::vector<Tensor<1,dim>> velocity_bar(nq);
-      for (const auto &cell:this->get_dof_handler().active_cell_iterators())if (cell->is_locally_owned() && face_index(cell)!=numbers::invalid_unsigned_int)
-          {
-            volume.reinit(cell);
-            mean.reinit(cell,face_index(cell));
-            cell->get_dof_indices(indices);
-            MaterialModel::MaterialModelInputs<dim> in(volume,cell,intro,this->get_solution());
-            MaterialModel::MaterialModelOutputs<dim> out(nq,intro.n_compositional_fields);
-            in.requested_properties=MaterialModel::MaterialProperties::density|MaterialModel::MaterialProperties::viscosity;
-            this->get_material_model().evaluate(in,out);
-            volume[intro.extractors.velocities].get_function_symmetric_gradients(bar,eps_bar);
-            volume[intro.extractors.velocities].get_function_divergences(bar,div_bar);
-            volume[intro.extractors.velocities].get_function_values(bar,velocity_bar);
-            volume[intro.extractors.velocities].get_function_divergences(this->get_solution(),div_u);
-            std::vector<StokesCoefficientPoint<dim>> points(nq);
-            std::vector<StokesResidualCotangent<dim>> cotangents(nq);
-            Vector<double> local(fe.dofs_per_cell);
-            for (unsigned int q=0; q<nq; ++q)
-              {
-                points[q].strain_rate=in.strain_rate[q];
-                points[q].divergence=div_u[q];
-                points[q].velocity=in.velocity[q];
-                points[q].JxW=volume.JxW(q);
-                points[q].gravity=this->get_gravity_model().gravity_vector(volume.quadrature_point(q));
-                points[q].reference_density=this->get_adiabatic_conditions().density(volume.quadrature_point(q));
-                cotangents[q].velocity=velocity_bar[q];
-                cotangents[q].strain_rate=eps_bar[q];
-                cotangents[q].divergence=div_bar[q];
-                cotangents[q].pressure_gradient=Tensor<1,dim>();
-                for (unsigned int i=0; i<fe.dofs_per_cell; ++i)
-                  local[i]+=(2*out.viscosities[q]*stokes_strain_pair(eps_bar[q],div_bar[q],volume[intro.extractors.velocities].symmetric_gradient(i,q),volume[intro.extractors.velocities].divergence(i,q),compressible)
-                             -volume[intro.extractors.pressure].value(i,q)*div_bar[q])*volume.JxW(q);
-              }
-            for (unsigned int q=0; q<mean.n_quadrature_points; ++q)for (unsigned int i=0; i<fe.dofs_per_cell; ++i)local[i]+=mean_seed/area*mean[intro.extractors.pressure].value(i,q)*mean.JxW(q);
-            cell->distribute_local_to_global(local,result.physical_state_dual);
-            MaterialModelOutputAdjoints<dim> material(nq);
-            StokesReferenceSampleAdjoints reference(nq);
-            coefficient_pullback.add(terms, {}, {points,cotangents,access.assembled_linearization().pressure_scaling,StokesCoefficientSampling::unaveraged},material,reference);
-            CBFMaterialCovectors<dim> seeds;
-            seeds.cell=cell;
-            seeds.volume_points=volume.get_quadrature_points();
-            seeds.viscosity=std::move(material.viscosities);
-            seeds.volume_density=std::move(material.densities);
-            result.material.push_back(std::move(seeds));
-          }
-      result.physical_state_dual.compress(VectorOperation::add);
+      finish(bar,mean_seed/area);
       return result;
     }
 

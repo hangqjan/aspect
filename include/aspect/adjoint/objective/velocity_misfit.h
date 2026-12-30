@@ -23,8 +23,10 @@ namespace aspect
       private:
         double integrate(LinearAlgebra::BlockVector *rhs) const;
         Functions::ParsedFunction<dim> target;
+        std::vector<std::pair<Point<dim>,Tensor<1,dim>>> observations;
         double weight=1;
         bool linear=false;
+        bool top_only=false;
     };
   }
 }

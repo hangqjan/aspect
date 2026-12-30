@@ -53,7 +53,7 @@ namespace aspect
       prm.enter_subsection("Adjoint");prm.enter_subsection("Instantaneous Stokes");
       prm.declare_entry("Backend","existing",Patterns::Selection("existing|serial native conservative"),
                         "Existing workflows remain default. Explicit serial native conservative selects the bounded frozen-coefficient shell material-control workflow.");
-      prm.declare_entry("Pressure scaling","1",Patterns::Double(0),"Fixed positive pressure scaling for serial native conservative; existing backend is unaffected.");
+      prm.declare_entry("Pressure scaling","1",Patterns::Double(0),"Fixed positive pressure scaling for serial native conservative and the closed reference profile visco plastic solve.");
       prm.declare_entry("Frozen material state dependencies","false",Patterns::Bool(),
                         "Explicitly acknowledge fixed mesh, instantaneous frozen material dependencies for serial native conservative. No nonlinear or time-dependent adjoint is enabled.");
       prm.leave_subsection();prm.leave_subsection();

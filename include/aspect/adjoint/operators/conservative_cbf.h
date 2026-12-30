@@ -44,9 +44,17 @@ namespace aspect
          * No projection or forward/cache mutation is performed. */
         ConservativeCBFResult<dim> apply(const LinearAlgebra::BlockVector &bar_h,
                                          Postprocess::DynamicTopographyBoundary boundary) const;
+        /** Transpose the Gauss-face projection of -t_CBF.n - mean(p).
+         * This path uses no height interpolation or density denominator. */
+        ConservativeCBFResult<dim>
+        apply_reduced_stress(const Postprocess::SphericalHarmonicCoefficients &seed,
+                             Postprocess::DynamicTopographyBoundary boundary,
+                             double radius) const;
       private:
-        ConservativeCBFResult<dim> apply_native_shell(const LinearAlgebra::BlockVector &bar_h,
-                                                      Postprocess::DynamicTopographyBoundary boundary) const;
+        ConservativeCBFResult<dim> apply_native_shell(const LinearAlgebra::BlockVector *bar_h,
+                                                      Postprocess::DynamicTopographyBoundary boundary,
+                                                      const Postprocess::SphericalHarmonicCoefficients *stress,
+                                                      double radius) const;
     };
   }
 }

@@ -23,7 +23,11 @@ namespace aspect
         static void declare_parameters(ParameterHandler &prm);
         void parse_parameters(ParameterHandler &prm);
         bool enabled() const;
+        std::vector<std::string> rheology_controls;
+        std::string newton_transpose_solver = "dense";
         void run(Manager<dim> &manager) const;
+        /** Zero-centered quadratic prior in the VP optimization coordinates. */
+        double vp_control_penalty = 0.;
       private:
         std::string mode = "disabled";
         std::vector<double> initial, lower, upper;

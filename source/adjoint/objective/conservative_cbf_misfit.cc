@@ -1,10 +1,13 @@
 /* Copyright (C) 2026 by the ASPECT authors. GPL version 2 or later. */
+#include <aspect/adjoint/objective/automatic_loss.h>
 #include <aspect/adjoint/objective/conservative_cbf_misfit.h>
 #include <aspect/adjoint/operators/stokes_adjoint_solver.h>
 #include <aspect/postprocess/dynamic_topography.h>
 #include <aspect/simulator.h>
 #include <deal.II/base/quadrature_lib.h>
 #include <cmath>
+#include <fstream>
+#include <iomanip>
 namespace aspect
 {
   namespace Adjoint
@@ -14,6 +17,14 @@ namespace aspect
     {
       prm.enter_subsection("Adjoint");
       prm.enter_subsection("Conservative CBF misfit");
+      prm.declare_entry("Samples file","",Patterns::Anything(),
+                        "Serial surface and CMB samples in native face quadrature order. Overrides analytic targets.");
+      prm.declare_entry("Write samples","false",Patterns::Bool(),
+                        "Write the latest serial prediction to cbf_samples.txt in the output directory.");
+      prm.declare_entry("Write face patches","false",Patterns::Bool(),
+                        "Export serial spherical shell face coordinates and topography at a 5 by 5 grid for cross-mesh sampling.");
+      prm.declare_entry("Loss derivative backend","analytic",Patterns::Selection("analytic|sacado"),
+                        "Differentiate the scalar loss before the existing observation transpose.");
       prm.declare_entry("Surface weight","1",Patterns::Double(0),"Nonnegative surface objective weight.");
       prm.declare_entry("CMB weight","0",Patterns::Double(0),"Nonnegative CMB objective weight; both weights may be positive for a mixed objective.");
       prm.declare_entry("Density control space","continuous Q1",Patterns::Selection("continuous Q1|P0|DG"),"Only continuous Q1 is supported. P0/DG density with a CBF denominator has no admitted trace operator.");
@@ -30,6 +41,34 @@ namespace aspect
     {
       prm.enter_subsection("Adjoint");
       prm.enter_subsection("Conservative CBF misfit");
+      const auto file=prm.get("Samples file");
+      write_samples=prm.get_bool("Write samples");
+      write_patches=prm.get_bool("Write face patches");
+      AssertThrow(!write_patches || dim==3,ExcMessage("Face patch export requires 3D."));
+      AssertThrow((file.empty() && !write_samples && !write_patches) || Utilities::MPI::n_mpi_processes(this->get_mpi_communicator())==1,
+                  ExcMessage("CBF sample I/O requires serial execution."));
+      observations={};
+      if (!file.empty())
+        {
+          std::ifstream input(file);
+          AssertThrow(input,ExcMessage("Cannot read CBF samples from "+file));
+          while (input>>std::ws && !input.eof())
+            {
+              unsigned int boundary;
+              Sample sample;
+              double weight;
+              AssertThrow(input>>boundary && boundary<2,ExcMessage("Expected CBF boundary 0 or 1."));
+              for (unsigned int k=0;k<dim;++k)
+                AssertThrow(input>>sample.position[k] && std::isfinite(sample.position[k]),ExcMessage("Invalid CBF position."));
+              AssertThrow(input>>sample.height>>weight && std::isfinite(sample.height) && std::isfinite(weight) && weight>0.,
+                          ExcMessage("Expected finite CBF height and positive quadrature weight."));
+              observations[boundary].push_back(sample);
+            }
+          AssertThrow(input.eof() && !observations[0].empty() && !observations[1].empty(),
+                      ExcMessage("CBF file must contain surface and CMB samples."));
+        }
+      automatic_loss=prm.get("Loss derivative backend")=="sacado";
+      if (automatic_loss) Objective::require_sacado();
       surface_weight=prm.get_double("Surface weight");
       cmb_weight=prm.get_double("CMB weight");
       AssertThrow(std::isfinite(surface_weight) && std::isfinite(cmb_weight) && surface_weight+cmb_weight>0,ExcMessage("Conservative CBF requires finite nonnegative weights and a nonzero objective."));
@@ -68,27 +107,78 @@ namespace aspect
           for (unsigned int b=0; b<seed->n_blocks(); ++b)seed->block(b).add(0,&i,&zero);
         }
       std::vector<double> h(quadrature.size());
+      const auto &samples=observations[bottom];
+      std::size_t index=0;
+      std::ofstream output;
+      if (!seed && write_samples)
+        {
+          output.open(this->get_output_directory()+"cbf_samples.txt",bottom ? std::ios::app : std::ios::trunc);
+          AssertThrow(output,ExcMessage("Cannot write CBF samples."));
+          output<<std::setprecision(17);
+        }
+      std::ofstream patches;
+      std::unique_ptr<FEFaceValues<dim>> patch;
+      if (!seed && write_patches)
+        {
+          patches.open(this->get_output_directory()+"cbf_patches.txt",bottom ? std::ios::app : std::ios::trunc);
+          AssertThrow(patches,ExcMessage("Cannot write CBF patches."));
+          patches<<std::setprecision(17);
+          patch=std::make_unique<FEFaceValues<dim>>(this->get_mapping(),fe,
+                  QIterated<dim-1>(QTrapezoid<1>(),4),update_values|update_quadrature_points);
+        }
       double value=0;
       for (const auto &cell:this->get_dof_handler().active_cell_iterators())if (cell->is_locally_owned())for (const auto f:cell->face_indices())if (cell->at_boundary(f) && cell->face(f)->boundary_id()==id)
               {
+                if (patch)
+                  {
+                    patch->reinit(cell,f);
+                    std::vector<double> heights(patch->n_quadrature_points);
+                    (*patch)[intro.extractors.temperature].get_function_values(native.topography_vector(),heights);
+                    for (unsigned int q=0;q<heights.size();++q)
+                      patches<<bottom<<' '<<patch->get_quadrature().point(q)<<' '
+                             <<patch->quadrature_point(q)<<' '<<heights[q]<<'\n';
+                  }
                 face.reinit(cell,f);
                 face[intro.extractors.temperature].get_function_values(native.topography_vector(),h);
                 Vector<double> local(fe.dofs_per_cell);
                 for (unsigned int q=0; q<quadrature.size(); ++q)
                   {
-                    const double residual=h[q]-target.value(face.quadrature_point(q));
-                    AssertThrow(std::isfinite(residual),ExcMessage("Nonfinite CBF objective sample."));
-                    value+=.5*weight*residual*residual*face.JxW(q);
-                    if (seed)for (unsigned int i=0; i<fe.dofs_per_cell; ++i)local[i]+=weight*residual*face[intro.extractors.temperature].value(i,q)*face.JxW(q);
+                    const auto &point=face.quadrature_point(q);
+                    if (output.is_open())
+                      output<<bottom<<' '<<point<<' '<<h[q]<<' '<<face.JxW(q)<<'\n';
+                    if (!samples.empty())
+                      AssertThrow(index<samples.size() && samples[index].position.distance(point)<=1e-12*std::max(1.,point.norm()),
+                                  ExcMessage("CBF sample location or ordering differs from this mesh."));
+                    const double observed=samples.empty() ? target.value(point) : samples[index++].height;
+                    AssertThrow(std::isfinite(h[q]-observed),ExcMessage("Nonfinite CBF objective sample."));
+                    value+=Objective::squared_loss(h[q],observed,1.,weight)*face.JxW(q);
+                    if (seed)
+                      {
+                        const double dual=Objective::loss_seed(h[q],observed,1.,weight,automatic_loss)*face.JxW(q);
+                        for (unsigned int i=0;i<fe.dofs_per_cell;++i)
+                          local[i]+=dual*face[intro.extractors.temperature].value(i,q);
+                      }
                   }
                 if (seed)cell->distribute_local_to_global(local,*seed);
               }
+      AssertThrow(index==samples.size(),ExcMessage("Unexpected trailing CBF samples."));
+      if (output.is_open())
+        {
+          output.close();
+          AssertThrow(output,ExcMessage("Failed writing CBF samples."));
+        }
+      if (patch)
+        {
+          patches.close();
+          AssertThrow(patches,ExcMessage("Failed writing CBF patches."));
+        }
       if (seed)seed->compress(VectorOperation::add);
       return Utilities::MPI::sum(value,comm);
     }
     template<int dim> double ConservativeCBFMisfit<dim>::evaluate() const
     {
-      return integrate_boundary(false,nullptr)+integrate_boundary(true,nullptr);
+      const double surface=integrate_boundary(false,nullptr);
+      return surface+integrate_boundary(true,nullptr);
     }
     template<int dim> std::vector<ConservativeCBFResult<dim>> ConservativeCBFMisfit<dim>::direct_paths() const
     {

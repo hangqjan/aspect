@@ -478,10 +478,34 @@ namespace aspect
       objective_manager.parse_parameters(prm);
       initial_temperature_optimization.parse_parameters(prm);
       material_parameter_optimization.parse_parameters(prm);
-      AssertThrow(!material_parameter_optimization.enabled() || (use_serial_native_stokes && !initial_temperature_optimization.enabled()),
+      const auto &names = objective_manager.get_active_plugin_names();
+      AssertThrow(nonlinear_material_control_enabled() ||
+                  std::count(names.begin(),names.end(),"automatic misfit")==0,
+                  ExcMessage("Automatic misfit requires conservative Visco Plastic controls."));
+      const bool joint = nonlinear_material_control_enabled() &&
+                         this->get_parameters().use_conservative_reference_density_discretization &&
+                         names.size()==2 && std::count(names.begin(),names.end(),"conservative CBF misfit")==1 &&
+                         std::count(names.begin(),names.end(),"geoid")==1;
+      if (nonlinear_material_control_enabled())
+        {
+          AssertThrow(material_parameter_optimization.enabled() && !use_serial_native_stokes &&
+                      !frozen_native_material_state && !initial_temperature_optimization.enabled() &&
+                      (joint || (names.size()==1 && (names.front()=="velocity misfit" ||
+                        (this->get_parameters().use_conservative_reference_density_discretization &&
+                         (names.front()=="automatic misfit" || names.front()=="conservative CBF misfit" ||
+                          names.front()=="geoid" || names.front()=="self-gravitating geoid"))))) &&
+                      this->get_parameters().nonlinear_solver ==
+                      (this->get_parameters().use_conservative_reference_density_discretization ?
+                       Parameters<dim>::NonlinearSolver::no_Advection_adjoint_Stokes :
+                       Parameters<dim>::NonlinearSolver::single_Advection_iterated_Newton_Stokes),
+                      ExcMessage("Visco Plastic controls require evaluate or optimize, existing backend, "
+                                 "velocity misfit with iterated Newton Stokes, or velocity, automatic misfit, CBF, geoid, self-gravitating geoid or joint CBF and geoid with conservative no Advection, adjoint Stokes."));
+        }
+      AssertThrow(!material_parameter_optimization.enabled() || nonlinear_material_control_enabled() ||
+                  (use_serial_native_stokes && !initial_temperature_optimization.enabled()),
                   ExcMessage("Material parameter optimization requires serial native conservative and cannot use the initial-temperature optimizer."));
-      AssertThrow(!material_parameter_optimization.enabled() || objective_manager.get_active_plugins().size()==1,
-                  ExcMessage("Material parameter optimization requires exactly one scalar objective."));
+      AssertThrow(!material_parameter_optimization.enabled() || names.size()==1 || joint,
+                  ExcMessage("Material parameter optimization requires a scalar objective or the closed VP CBF and geoid pair."));
       trajectory_manager.parse_parameters(prm);
       AssertThrow(!use_serial_native_stokes || !initial_temperature_optimization.enabled(),
                   ExcMessage("Native material-control workflow cannot use the initial-temperature optimizer."));
