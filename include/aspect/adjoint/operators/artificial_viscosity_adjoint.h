@@ -167,6 +167,26 @@ namespace aspect
                                                           const double epsilon) const;
 
         /**
+         * Cached global scalars shared across add_estimator_transpose(),
+         * add_global_entropy_variation_transpose(), and
+         * add_extrapolated_field_average_transpose() to avoid repeated full-mesh
+         * global scans within the same reverse time step.
+         */
+        struct GlobalEntropyScalars
+        {
+          std::pair<double, double> field_range = {0.0, 0.0};
+          double average_field = 0.0;
+          double global_field_variation = 0.0;
+          double global_max_velocity = 0.0;
+          bool has_entropy_statistics = false;
+          double min_entropy = 0.0;
+          double max_entropy = 0.0;
+          double average_entropy = 0.0;
+          double global_area = 0.0;
+          double entropy_variation = 0.0;
+        };
+
+        /**
          * Add the transpose of global_entropy_variation(field_history), with
          * average_field frozen at the extrapolated-range value.
          */
@@ -175,7 +195,8 @@ namespace aspect
                                                const double bar_entropy_variation,
                                                double &bar_average_field,
                                                LinearAlgebra::BlockVector &previous_field_adjoint,
-                                               LinearAlgebra::BlockVector *previous_previous_field_adjoint) const;
+                                               LinearAlgebra::BlockVector *previous_previous_field_adjoint,
+                                               const GlobalEntropyScalars *cached_scalars = nullptr) const;
 
         /**
          * Add the transpose of
@@ -187,7 +208,8 @@ namespace aspect
                                                  const ForwardStateView<dim> &snapshot,
                                                  const double bar_average_field,
                                                  LinearAlgebra::BlockVector &previous_field_adjoint,
-                                                 LinearAlgebra::BlockVector *previous_previous_field_adjoint) const;
+                                                 LinearAlgebra::BlockVector *previous_previous_field_adjoint,
+                                                 const GlobalEntropyScalars *cached_scalars = nullptr) const;
 
         Simulator<dim> *simulator;
     };

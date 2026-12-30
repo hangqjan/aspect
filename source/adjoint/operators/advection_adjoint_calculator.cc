@@ -771,31 +771,335 @@ namespace aspect
 
 
 
+    template <int dim>
+    void
+    AdvectionAdjointCalculator<dim>::accumulate_fused_advection_residual_transposes(
+      const AdvectionField &advection_field,
+      const ForwardStateView<dim> &snapshot,
+      const LinearAlgebra::BlockVector &z_read,
+      const bool compute_ev_coefficient_seed,
+      std::vector<double> &artificial_viscosity_seed,
+      LinearAlgebra::BlockVector &previous_field_adjoint,
+      LinearAlgebra::BlockVector *previous_previous_field_adjoint,
+      LinearAlgebra::BlockVector &previous_stokes_adjoint_rhs,
+      LinearAlgebra::BlockVector *previous_previous_stokes_adjoint_rhs,
+      std::vector<LinearAlgebra::BlockVector> *previous_composition_adjoints,
+      std::vector<LinearAlgebra::BlockVector> *previous_previous_composition_adjoints) const
+    {
+      const bool is_temperature = advection_field.is_temperature();
+      const bool use_reference_density =
+        is_temperature
+        && (this->get_parameters().formulation_temperature_equation
+            == Parameters<dim>::Formulation::TemperatureEquation::reference_density_profile);
+      const bool use_bdf2_scheme = (snapshot.timestep_number > 1);
 
+      const auto model_dependence = this->get_material_model().get_model_dependence();
+      const auto eos_dependence =
+        model_dependence.density | model_dependence.specific_heat;
+      const bool evaluate_material_prefactor_transpose =
+        is_temperature
+        && !use_reference_density
+        && ((eos_dependence
+             & (MaterialModel::NonlinearDependence::temperature
+                | MaterialModel::NonlinearDependence::compositional_fields
+                | MaterialModel::NonlinearDependence::pressure)) != 0);
+      const bool need_strain_rate_for_eos =
+        is_temperature
+        && ((eos_dependence & MaterialModel::NonlinearDependence::strain_rate) != 0);
 
+      const Vector<double> *artificial_viscosity_per_cell = nullptr;
+      const Vector<double> *minimum_physical_diffusion_per_cell = nullptr;
+      const Vector<double> *maximum_physical_diffusion_per_cell = nullptr;
+      if (compute_ev_coefficient_seed)
+        {
+          AssertThrow(this->get_parameters().advection_stabilization_method
+                      == Parameters<dim>::AdvectionStabilizationMethod::entropy_viscosity,
+                      ExcMessage("ArtificialViscosityAdjoint currently supports only entropy-viscosity stabilization."));
+          artificial_viscosity_per_cell =
+            &simulator->last_advection_artificial_viscosity_per_cell;
+          minimum_physical_diffusion_per_cell =
+            &simulator->last_advection_physical_diffusion_min_per_cell;
+          maximum_physical_diffusion_per_cell =
+            &simulator->last_advection_physical_diffusion_max_per_cell;
+          AssertThrow(artificial_viscosity_per_cell->size()
+                      == this->get_dof_handler().get_triangulation().n_active_cells(),
+                      ExcMessage("The artificial-viscosity adjoint seed requires the advection "
+                                 "system to be assembled first so that the cellwise stabilization "
+                                 "coefficients are available."));
+          AssertThrow(minimum_physical_diffusion_per_cell->size() == artificial_viscosity_per_cell->size() &&
+                      maximum_physical_diffusion_per_cell->size() == artificial_viscosity_per_cell->size(),
+                      ExcMessage("The artificial-viscosity adjoint seed requires cached physical diffusion "
+                                 "bounds from the same temperature advection assembly."));
+          artificial_viscosity_seed.assign(artificial_viscosity_per_cell->size(), 0.0);
+        }
 
+      const unsigned int quadrature_degree =
+        this->get_fe().base_element(advection_field.base_element(this->introspection())).degree + 1;
+      const QGauss<dim> quadrature_formula(quadrature_degree);
+      const unsigned int n_q_points = quadrature_formula.size();
+      const unsigned int dofs_per_cell = this->get_fe().dofs_per_cell;
+      const FEValuesExtractors::Scalar field_extractor =
+        advection_field.scalar_extractor(this->introspection());
+      const unsigned int field_component_index =
+        advection_field.component_index(this->introspection());
 
+      FEValues<dim> fe_values(this->get_mapping(),
+                              this->get_fe(),
+                              quadrature_formula,
+                              update_values |
+                              update_gradients |
+                              update_quadrature_points |
+                              update_JxW_values);
 
+      // Hoist all per-cell buffers and material-model containers outside the
+      // active-cell loop to avoid millions of heap allocations per time step.
+      std::vector<double> z_values(n_q_points);
+      std::vector<Tensor<1, dim>> z_gradients(n_q_points);
+      std::vector<double> field_values(n_q_points);
+      std::vector<Tensor<1, dim>> field_gradients(n_q_points);
+      std::vector<double> old_field_values(n_q_points);
+      std::vector<double> old_old_field_values(n_q_points);
+      std::vector<Tensor<1, dim>> current_velocity_values(n_q_points);
 
+      Vector<double> local_previous_field(dofs_per_cell);
+      Vector<double> local_previous_previous_field(dofs_per_cell);
+      Vector<double> local_previous_stokes(dofs_per_cell);
+      Vector<double> local_previous_previous_stokes(dofs_per_cell);
+      std::vector<types::global_dof_index> local_dof_indices(dofs_per_cell);
 
+      // Precompute component classification for each local DoF once per step.
+      std::vector<bool> is_field_dof(dofs_per_cell, false);
+      std::vector<bool> is_velocity_dof(dofs_per_cell, false);
+      for (unsigned int i = 0; i < dofs_per_cell; ++i)
+        {
+          const unsigned int comp = this->get_fe().system_to_component_index(i).first;
+          is_field_dof[i] = (comp == field_component_index);
+          is_velocity_dof[i] = this->introspection().component_masks.velocities[comp];
+        }
 
+      MaterialModel::MaterialModelInputs<dim> in(n_q_points,
+                                                 this->n_compositional_fields());
+      MaterialModel::MaterialModelOutputs<dim> out(n_q_points,
+                                                   this->n_compositional_fields());
+      in.requested_properties =
+        MaterialModel::MaterialProperties::equation_of_state_properties;
 
+      MaterialModelOutputAdjoints<dim> bar_out(n_q_points);
+      MaterialModelInputAdjoints<dim> bar_in(n_q_points,
+                                             this->n_compositional_fields());
+      const MaterialModelAdjoint<dim> material_model_adjoint(*simulator);
+      const MaterialModelInputAdjointScatter<dim> material_input_scatter(*simulator);
 
+      const double bdf2_factor =
+        use_bdf2_scheme
+        ? (2.0 * snapshot.time_step + snapshot.old_time_step)
+        / (snapshot.time_step + snapshot.old_time_step)
+        : 1.0;
+      const double history_a1 =
+        use_bdf2_scheme ? (1.0 + snapshot.time_step / snapshot.old_time_step) : 1.0;
+      const double history_a2 =
+        use_bdf2_scheme
+        ? -(snapshot.time_step * snapshot.time_step)
+        / (snapshot.old_time_step * (snapshot.time_step + snapshot.old_time_step))
+        : 0.0;
+      const double gamma1 =
+        use_bdf2_scheme ? (1.0 + snapshot.time_step / snapshot.old_time_step) : 1.0;
+      const double gamma2 =
+        use_bdf2_scheme ? -snapshot.time_step / snapshot.old_time_step : 0.0;
 
+      for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            fe_values.reinit(cell);
+            cell->get_dof_indices(local_dof_indices);
 
+            fe_values[field_extractor].get_function_values(z_read, z_values);
+            fe_values[field_extractor].get_function_gradients(simulator->solution,
+                                                              field_gradients);
 
+            const unsigned int active_cell_index = cell->active_cell_index();
+            bool ev_active_on_cell = false;
+            if (compute_ev_coefficient_seed)
+              {
+                const double artificial_viscosity =
+                  (*artificial_viscosity_per_cell)[active_cell_index];
+                const double minimum_physical_diffusion =
+                  (*minimum_physical_diffusion_per_cell)[active_cell_index];
+                const double maximum_physical_diffusion =
+                  (*maximum_physical_diffusion_per_cell)[active_cell_index];
 
+                if (artificial_viscosity > minimum_physical_diffusion)
+                  {
+                    AssertThrow(artificial_viscosity > maximum_physical_diffusion,
+                                ExcMessage("The artificial-viscosity adjoint seed currently supports only cells "
+                                           "where max(k, nu_art) selects the same branch at every quadrature point. "
+                                           "A cell with mixed physical/artificial diffusion branches needs a "
+                                           "quadrature-point active-set cache."));
+                    ev_active_on_cell = true;
+                    fe_values[field_extractor].get_function_gradients(z_read, z_gradients);
+                  }
+              }
 
+            if (is_temperature)
+              {
+                in.reinit(fe_values,
+                          cell,
+                          this->introspection(),
+                          simulator->current_linearization_point,
+                          need_strain_rate_for_eos);
+                this->get_material_model().evaluate(in, out);
 
+                if (use_reference_density)
+                  for (unsigned int q = 0; q < n_q_points; ++q)
+                    out.densities[q] =
+                      this->get_adiabatic_conditions().density(fe_values.quadrature_point(q));
+              }
 
+            if (evaluate_material_prefactor_transpose)
+              {
+                fe_values[field_extractor].get_function_values(simulator->solution,
+                                                               field_values);
+                fe_values[field_extractor].get_function_values(simulator->old_solution,
+                                                               old_field_values);
+                if (use_bdf2_scheme)
+                  fe_values[field_extractor].get_function_values(simulator->old_old_solution,
+                                                                 old_old_field_values);
+                fe_values[this->introspection().extractors.velocities]
+                .get_function_values(simulator->current_linearization_point,
+                                     current_velocity_values);
 
+                std::fill(bar_out.densities.begin(), bar_out.densities.end(), 0.0);
+                std::fill(bar_out.specific_heat.begin(), bar_out.specific_heat.end(), 0.0);
+              }
 
+            local_previous_field = 0.0;
+            local_previous_previous_field = 0.0;
+            local_previous_stokes = 0.0;
+            local_previous_previous_stokes = 0.0;
 
+            bool has_nonzero_material_seed = false;
+            double ev_seed_cell = 0.0;
 
+            for (unsigned int q = 0; q < n_q_points; ++q)
+              {
+                const double JxW = fe_values.JxW(q);
+                const double density_c_p =
+                  is_temperature ? (out.densities[q] * out.specific_heat[q]) : 1.0;
+                const double history_scale = z_values[q] * density_c_p * JxW;
+                const double velocity_scale = -snapshot.time_step * history_scale;
 
+                for (unsigned int i = 0; i < dofs_per_cell; ++i)
+                  {
+                    if (is_field_dof[i])
+                      {
+                        const double contribution =
+                          history_scale * fe_values[field_extractor].value(i, q);
+                        local_previous_field(i) += history_a1 * contribution;
+                        if (use_bdf2_scheme)
+                          local_previous_previous_field(i) += history_a2 * contribution;
+                      }
+                    else if (is_velocity_dof[i])
+                      {
+                        const Tensor<1, dim> phi_u =
+                          fe_values[this->introspection().extractors.velocities].value(i, q);
+                        const double contribution =
+                          velocity_scale * (phi_u * field_gradients[q]);
+                        local_previous_stokes(i) += gamma1 * contribution;
+                        if (use_bdf2_scheme)
+                          local_previous_previous_stokes(i) += gamma2 * contribution;
+                      }
+                  }
 
+                if (evaluate_material_prefactor_transpose)
+                  {
+                    const double old_field_term =
+                      use_bdf2_scheme
+                      ? (old_field_values[q] * history_a1 + old_old_field_values[q] * history_a2)
+                      : old_field_values[q];
+                    const double operator_field_term =
+                      snapshot.time_step * (current_velocity_values[q] * field_gradients[q])
+                      + bdf2_factor * field_values[q];
+                    const double coefficient_seed =
+                      z_values[q] * (old_field_term - operator_field_term) * JxW;
 
+                    if (coefficient_seed != 0.0)
+                      {
+                        bar_out.densities[q] += out.specific_heat[q] * coefficient_seed;
+                        bar_out.specific_heat[q] += out.densities[q] * coefficient_seed;
+                        has_nonzero_material_seed = true;
+                      }
+                  }
 
+                if (ev_active_on_cell)
+                  ev_seed_cell -=
+                    snapshot.time_step * (z_gradients[q] * field_gradients[q]) * JxW;
+              }
+
+            if (ev_active_on_cell)
+              artificial_viscosity_seed[active_cell_index] = ev_seed_cell;
+
+            this->get_current_constraints().distribute_local_to_global(local_previous_field,
+                                                                       local_dof_indices,
+                                                                       previous_field_adjoint);
+            this->get_current_constraints().distribute_local_to_global(local_previous_stokes,
+                                                                       local_dof_indices,
+                                                                       previous_stokes_adjoint_rhs);
+            if (use_bdf2_scheme)
+              {
+                AssertThrow(previous_previous_field_adjoint != nullptr
+                            && previous_previous_stokes_adjoint_rhs != nullptr,
+                            ExcInternalError());
+                this->get_current_constraints().distribute_local_to_global(local_previous_previous_field,
+                                                                           local_dof_indices,
+                                                                           *previous_previous_field_adjoint);
+                this->get_current_constraints().distribute_local_to_global(local_previous_previous_stokes,
+                                                                           local_dof_indices,
+                                                                           *previous_previous_stokes_adjoint_rhs);
+              }
+
+            if (evaluate_material_prefactor_transpose && has_nonzero_material_seed)
+              {
+                std::fill(bar_in.temperature.begin(), bar_in.temperature.end(), 0.0);
+                std::fill(bar_in.pressure.begin(), bar_in.pressure.end(), 0.0);
+                for (auto &comp_vec : bar_in.composition)
+                  std::fill(comp_vec.begin(), comp_vec.end(), 0.0);
+
+                material_model_adjoint.apply_derivative_transpose(in,
+                                                                  out,
+                                                                  bar_out,
+                                                                  bar_in);
+                material_input_scatter.scatter_temperature_advection_inputs(
+                  fe_values,
+                  local_dof_indices,
+                  bar_in,
+                  gamma1,
+                  gamma2,
+                  previous_field_adjoint,
+                  previous_previous_field_adjoint,
+                  previous_composition_adjoints,
+                  previous_previous_composition_adjoints);
+              }
+          }
+
+      previous_field_adjoint.compress(VectorOperation::add);
+      previous_stokes_adjoint_rhs.compress(VectorOperation::add);
+      if (use_bdf2_scheme)
+        {
+          previous_previous_field_adjoint->compress(VectorOperation::add);
+          previous_previous_stokes_adjoint_rhs->compress(VectorOperation::add);
+        }
+      if (evaluate_material_prefactor_transpose && previous_composition_adjoints != nullptr)
+        for (unsigned int c = 0; c < this->introspection().n_compositional_fields; ++c)
+          {
+            (*previous_composition_adjoints)[c].compress(VectorOperation::add);
+            if (use_bdf2_scheme)
+              {
+                AssertThrow(previous_previous_composition_adjoints != nullptr,
+                            ExcInternalError());
+                (*previous_previous_composition_adjoints)[c].compress(VectorOperation::add);
+              }
+          }
+    }
 
 
 
@@ -837,18 +1141,33 @@ namespace aspect
       LinearAlgebra::BlockVector z;
       solve_transposed_advection_system(advection_field, current_field_adjoint, z);
 
-      if (this->get_parameters().advection_stabilization_method
-          == Parameters<dim>::AdvectionStabilizationMethod::entropy_viscosity)
-        {
-          ArtificialViscosityAdjoint<dim> artificial_viscosity_adjoint(*simulator);
-          // The diffusion part of the assembled residual depends on the
-          // cellwise artificial-viscosity coefficient. First collect the seed
-          // for that coefficient from the residual transpose; then push it
-          // further back through the entropy-viscosity estimator to old field
-          // and old velocity states.
-          const std::vector<double> artificial_viscosity_seed =
-            artificial_viscosity_adjoint.assemble_coefficient_seed(advection_field, snapshot, z);
+      // Materialize one shared ghosted view of z for all downstream FE transposes.
+      LinearAlgebra::BlockVector z_read;
+      z_read.reinit(this->introspection().index_sets.system_partitioning,
+                    this->introspection().index_sets.system_relevant_partitioning,
+                    this->get_mpi_communicator());
+      z_read = z;
 
+      const bool use_entropy_viscosity =
+        (this->get_parameters().advection_stabilization_method
+         == Parameters<dim>::AdvectionStabilizationMethod::entropy_viscosity);
+      std::vector<double> artificial_viscosity_seed;
+
+      // Single fused pass over QGauss(deg + 1): history mass, extrapolated
+      // velocity transport, and (when EV is active) cellwise EV seed.
+      accumulate_fused_advection_residual_transposes(
+        advection_field,
+        snapshot,
+        z_read,
+        use_entropy_viscosity,
+        artificial_viscosity_seed,
+        previous_field_adjoint,
+        previous_previous_field_adjoint,
+        previous_stokes_adjoint_rhs,
+        previous_previous_stokes_adjoint_rhs);
+
+      if (use_entropy_viscosity)
+        {
           double local_seed_norm_square = 0.0;
           for (const double value : artificial_viscosity_seed)
             local_seed_norm_square += value * value;
@@ -856,6 +1175,7 @@ namespace aspect
           this->get_pcout() << "   Artificial-viscosity coefficient adjoint seed norm: "
                             << std::sqrt(local_seed_norm_square) << std::endl;
 
+          ArtificialViscosityAdjoint<dim> artificial_viscosity_adjoint(*simulator);
           artificial_viscosity_adjoint.add_estimator_transpose(
             advection_field,
             snapshot,
@@ -865,26 +1185,6 @@ namespace aspect
             previous_stokes_adjoint_rhs,
             previous_previous_stokes_adjoint_rhs);
         }
-
-      // Reverse the computation graph in dependency order. Stabilization is
-      // handled first because its coefficient was used while forming A_n;
-      // the ordinary BDF history and transport-velocity dependencies are then
-      // accumulated into the same n-1/n-2 adjoint slots. Addition is valid
-      // because all three are independent summands of the forward residual.
-      add_history_transpose(advection_field,
-                            snapshot,
-                            z,
-                            previous_field_adjoint,
-                            previous_previous_field_adjoint);
-      // The remaining explicit velocity dependence of the advection residual
-      // is handled outside the artificial-viscosity estimator, because it
-      // comes from the ordinary transport term rather than stabilization.
-      add_velocity_transpose(advection_field,
-                             snapshot,
-                             z,
-                             previous_stokes_adjoint_rhs,
-                             previous_previous_stokes_adjoint_rhs);
-
     }
 
 
@@ -903,7 +1203,7 @@ namespace aspect
       // Temperature propagation is intentionally not just a call to the
       // generic field propagation: rho*C_p can depend on temperature and
       // composition, so the transpose must pass through the material model
-      // before applying the common BDF history and velocity terms.
+      // alongside the common BDF history, velocity, and EV seed terms.
       ScopedSimulatorState<dim> simulator_state(*simulator);
 
       simulator->solution = snapshot.solution.get();
@@ -928,27 +1228,36 @@ namespace aspect
                                         current_temperature_adjoint,
                                         z);
 
-      add_temperature_material_prefactor_transpose(
+      // Materialize one shared ghosted view of z for all downstream FE transposes.
+      LinearAlgebra::BlockVector z_read;
+      z_read.reinit(this->introspection().index_sets.system_partitioning,
+                    this->introspection().index_sets.system_relevant_partitioning,
+                    this->get_mpi_communicator());
+      z_read = z;
+
+      const bool use_entropy_viscosity =
+        (this->get_parameters().advection_stabilization_method
+         == Parameters<dim>::AdvectionStabilizationMethod::entropy_viscosity);
+      std::vector<double> artificial_viscosity_seed;
+
+      // Single fused pass over QGauss(deg + 1): history mass, extrapolated
+      // velocity transport, temperature material-prefactor (rho*C_p), and
+      // (when EV is active) cellwise EV seed.
+      accumulate_fused_advection_residual_transposes(
+        AdvectionField::temperature(),
         snapshot,
-        z,
+        z_read,
+        use_entropy_viscosity,
+        artificial_viscosity_seed,
         previous_temperature_adjoint,
         previous_previous_temperature_adjoint,
+        previous_stokes_adjoint_rhs,
+        previous_previous_stokes_adjoint_rhs,
         previous_composition_adjoints,
         previous_previous_composition_adjoints);
 
-      if (this->get_parameters().advection_stabilization_method
-          == Parameters<dim>::AdvectionStabilizationMethod::entropy_viscosity)
+      if (use_entropy_viscosity)
         {
-          ArtificialViscosityAdjoint<dim> artificial_viscosity_adjoint(*simulator);
-          // The temperature artificial-viscosity estimator can depend on
-          // temperature, composition, and velocity through residuals and
-          // material prefactors. The optional composition slices allow those
-          // dependencies to be accumulated alongside the temperature history.
-          const std::vector<double> artificial_viscosity_seed =
-            artificial_viscosity_adjoint.assemble_coefficient_seed(AdvectionField::temperature(),
-                                                                   snapshot,
-                                                                   z);
-
           double local_seed_norm_square = 0.0;
           for (const double value : artificial_viscosity_seed)
             local_seed_norm_square += value * value;
@@ -956,6 +1265,7 @@ namespace aspect
           this->get_pcout() << "   Artificial-viscosity coefficient adjoint seed norm: "
                             << std::sqrt(local_seed_norm_square) << std::endl;
 
+          ArtificialViscosityAdjoint<dim> artificial_viscosity_adjoint(*simulator);
           artificial_viscosity_adjoint.add_estimator_transpose(
             AdvectionField::temperature(),
             snapshot,
@@ -967,18 +1277,6 @@ namespace aspect
             previous_composition_adjoints,
             previous_previous_composition_adjoints);
         }
-
-      add_history_transpose(AdvectionField::temperature(),
-                            snapshot,
-                            z,
-                            previous_temperature_adjoint,
-                            previous_previous_temperature_adjoint);
-      add_velocity_transpose(AdvectionField::temperature(),
-                             snapshot,
-                             z,
-                             previous_stokes_adjoint_rhs,
-                             previous_previous_stokes_adjoint_rhs);
-
     }
   }
 }

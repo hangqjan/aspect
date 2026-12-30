@@ -104,6 +104,21 @@ namespace aspect
       // max(kappa,nu_art,K) active set receive no artificial-viscosity seed.
       // A strict inequality is required here: differentiating through a tie
       // would require a separately specified generalized derivative.
+      // Ensure FEValues reads a ghosted vector even when a caller supplies an
+      // owned-only solver output vector directly.
+      LinearAlgebra::BlockVector owned_to_ghosted_z;
+      const LinearAlgebra::BlockVector *z_view = &transpose_solution;
+      const unsigned int field_block_index =
+        advection_field.block_index(this->introspection());
+      if (!transpose_solution.block(field_block_index).has_ghost_elements())
+        {
+          owned_to_ghosted_z.reinit(this->introspection().index_sets.system_partitioning,
+                                    this->introspection().index_sets.system_relevant_partitioning,
+                                    this->get_mpi_communicator());
+          owned_to_ghosted_z = transpose_solution;
+          z_view = &owned_to_ghosted_z;
+        }
+
       for (const auto &cell : this->get_dof_handler().active_cell_iterators())
         if (cell->is_locally_owned())
           {
@@ -130,7 +145,7 @@ namespace aspect
             .get_function_gradients(this->get_solution(),
                                     field_gradients);
             fe_values[field_extractor]
-            .get_function_gradients(transpose_solution,
+            .get_function_gradients(*z_view,
                                     transpose_gradients);
 
             for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
@@ -156,7 +171,8 @@ namespace aspect
       const double bar_entropy_variation,
       double &bar_average_field,
       LinearAlgebra::BlockVector &previous_field_adjoint,
-      LinearAlgebra::BlockVector *previous_previous_field_adjoint) const
+      LinearAlgebra::BlockVector *previous_previous_field_adjoint,
+      const GlobalEntropyScalars *cached_scalars) const
     {
       if (bar_entropy_variation == 0.0)
         return;
@@ -168,22 +184,18 @@ namespace aspect
       const unsigned int dofs_per_cell = this->get_fe().dofs_per_cell;
       const FEValuesExtractors::Scalar field_extractor =
         advection_field.scalar_extractor(this->introspection());
+      const unsigned int field_component_index =
+        advection_field.component_index(this->introspection());
 
-      const std::pair<double, double> global_field_range =
-        simulator->get_extrapolated_advection_field_range(advection_field);
       const double average_field =
-        0.5 * (global_field_range.first + global_field_range.second);
-
-      // For alpha=2 ASPECT normalizes the entropy residual by
-      //
-      //   Delta_E = max(max_x E(x)-<E>, <E>-min_x E(x)),
-      //   E(x)     = (q_h(x)-q_avg)^2,
-      //   q_h      = (q_{n-1}+q_{n-2})/2.
-      //
-      // This first pass reconstructs the four global scalars that define the
-      // selected branch. Their MPI reductions are part of the discrete
-      // operator: the transpose must use the same globally selected extrema
-      // on every rank.
+        (cached_scalars != nullptr)
+        ? cached_scalars->average_field
+        : [this, &advection_field]()
+      {
+        const std::pair<double, double> range =
+          simulator->get_extrapolated_advection_field_range(advection_field);
+        return 0.5 * (range.first + range.second);
+      }();
 
       // Match Simulator::get_entropy_variation(), which constructs FEValues
       // with the default Q1 mapping. Using a different mapping here shifts
@@ -197,105 +209,90 @@ namespace aspect
       std::vector<double> old_old_field_values(quadrature_formula.size());
       std::vector<types::global_dof_index> local_dof_indices(dofs_per_cell);
 
-      double local_min_entropy = std::numeric_limits<double>::max();
-      double local_max_entropy = std::numeric_limits<double>::lowest();
-      double local_entropy_integrated = 0.0;
-      double local_area = 0.0;
+      double global_min_entropy = 0.0;
+      double global_max_entropy = 0.0;
+      double global_area = 0.0;
+      double average_entropy = 0.0;
 
-      for (const auto &cell : this->get_dof_handler().active_cell_iterators())
-        if (cell->is_locally_owned())
-          {
-            fe_values.reinit(cell);
-            fe_values[field_extractor].get_function_values(simulator->old_solution,
-                                                           old_field_values);
-            fe_values[field_extractor].get_function_values(simulator->old_old_solution,
-                                                           old_old_field_values);
-            for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
+      if (cached_scalars != nullptr && cached_scalars->has_entropy_statistics)
+        {
+          global_min_entropy = cached_scalars->min_entropy;
+          global_max_entropy = cached_scalars->max_entropy;
+          global_area = cached_scalars->global_area;
+          average_entropy = cached_scalars->average_entropy;
+        }
+      else
+        {
+          double local_min_entropy = std::numeric_limits<double>::max();
+          double local_max_entropy = std::numeric_limits<double>::lowest();
+          double local_entropy_integrated = 0.0;
+          double local_area = 0.0;
+
+          for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+            if (cell->is_locally_owned())
               {
-                const double field_history =
-                  0.5 * (old_field_values[q] + old_old_field_values[q]);
-                const double entropy =
-                  (field_history - average_field) * (field_history - average_field);
-                local_min_entropy = std::min(local_min_entropy, entropy);
-                local_max_entropy = std::max(local_max_entropy, entropy);
-                local_entropy_integrated += entropy * fe_values.JxW(q);
-                local_area += fe_values.JxW(q);
+                fe_values.reinit(cell);
+                fe_values[field_extractor].get_function_values(simulator->old_solution,
+                                                               old_field_values);
+                fe_values[field_extractor].get_function_values(simulator->old_old_solution,
+                                                               old_old_field_values);
+                for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
+                  {
+                    const double field_history =
+                      0.5 * (old_field_values[q] + old_old_field_values[q]);
+                    const double entropy =
+                      (field_history - average_field) * (field_history - average_field);
+                    local_min_entropy = std::min(local_min_entropy, entropy);
+                    local_max_entropy = std::max(local_max_entropy, entropy);
+                    local_entropy_integrated += entropy * fe_values.JxW(q);
+                    local_area += fe_values.JxW(q);
+                  }
               }
-          }
 
-      const double global_min_entropy =
-        -Utilities::MPI::max(-local_min_entropy, this->get_mpi_communicator());
-      const double global_max_entropy =
-        Utilities::MPI::max(local_max_entropy, this->get_mpi_communicator());
-      const double global_entropy_integrated =
-        Utilities::MPI::sum(local_entropy_integrated, this->get_mpi_communicator());
-      const double global_area =
-        Utilities::MPI::sum(local_area, this->get_mpi_communicator());
-      const double average_entropy =
-        global_entropy_integrated / global_area;
+          global_min_entropy =
+            -Utilities::MPI::max(-local_min_entropy, this->get_mpi_communicator());
+          global_max_entropy =
+            Utilities::MPI::max(local_max_entropy, this->get_mpi_communicator());
+          const double global_entropy_integrated =
+            Utilities::MPI::sum(local_entropy_integrated, this->get_mpi_communicator());
+          global_area =
+            Utilities::MPI::sum(local_area, this->get_mpi_communicator());
+          average_entropy = global_entropy_integrated / global_area;
+        }
 
       const bool upper_branch =
         (global_max_entropy - average_entropy)
         >= (average_entropy - global_min_entropy);
-      // Reverse the selected branch of Delta_E. For the upper branch,
-      // bar(E_max)=bar(Delta_E) and bar(<E>)=-bar(Delta_E); the signs reverse
-      // for the lower branch. At equality the forward comparison selects the
-      // upper branch, which also fixes the adjoint convention at the kink.
       const double bar_max_entropy = upper_branch ? bar_entropy_variation : 0.0;
       const double bar_min_entropy = upper_branch ? 0.0 : -bar_entropy_variation;
       const double bar_average_entropy = upper_branch
                                          ? -bar_entropy_variation
                                          : bar_entropy_variation;
+      const double target_extremum =
+        upper_branch ? global_max_entropy : global_min_entropy;
       const double extremum_tolerance =
         1e-12 * std::max({1.0,
                           std::abs(global_min_entropy),
                           std::abs(global_max_entropy)
                          });
 
-      // Count how many quadrature points tie on the selected global extremum
-      // plateau so the scalar seed is split evenly across the active set
-      // rather than multiplied by its cardinality (which can be O(10^4) on
-      // isothermal or radially symmetric spherical-shell boundaries).
-      unsigned int local_min_entropy_count = 0;
-      unsigned int local_max_entropy_count = 0;
-      for (const auto &cell : this->get_dof_handler().active_cell_iterators())
-        if (cell->is_locally_owned())
-          {
-            fe_values.reinit(cell);
-            fe_values[field_extractor].get_function_values(simulator->old_solution,
-                                                           old_field_values);
-            fe_values[field_extractor].get_function_values(simulator->old_old_solution,
-                                                           old_old_field_values);
-            for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
-              {
-                const double field_history =
-                  0.5 * (old_field_values[q] + old_old_field_values[q]);
-                const double entropy =
-                  (field_history - average_field) * (field_history - average_field);
-                if (upper_branch
-                    && std::abs(entropy - global_max_entropy) <= extremum_tolerance)
-                  ++local_max_entropy_count;
-                if (!upper_branch
-                    && std::abs(entropy - global_min_entropy) <= extremum_tolerance)
-                  ++local_min_entropy_count;
-              }
-          }
-      const unsigned int global_min_entropy_count =
-        Utilities::MPI::sum(local_min_entropy_count, this->get_mpi_communicator());
-      const unsigned int global_max_entropy_count =
-        Utilities::MPI::sum(local_max_entropy_count, this->get_mpi_communicator());
-      const double bar_max_entropy_per_point =
-        (upper_branch && global_max_entropy_count > 0)
-        ? bar_max_entropy / static_cast<double>(global_max_entropy_count)
-        : 0.0;
-      const double bar_min_entropy_per_point =
-        (!upper_branch && global_min_entropy_count > 0)
-        ? bar_min_entropy / static_cast<double>(global_min_entropy_count)
-        : 0.0;
+      // Single full-mesh pass: scatter the volume-average contribution on every
+      // cell while simultaneously recording the sparse list of cells whose
+      // quadrature points tie on the selected global extremum plateau.
+      struct ExtremumHit
+      {
+        typename DoFHandler<dim>::active_cell_iterator cell;
+        unsigned int q;
+        double field_history_minus_avg;
+      };
+      std::vector<ExtremumHit> extremum_hits;
 
       Vector<double> local_previous(dofs_per_cell);
       Vector<double> local_previous_previous(dofs_per_cell);
       double local_bar_average_field = 0.0;
+
+      AssertThrow(previous_previous_field_adjoint != nullptr,
+                  ExcInternalError());
 
       for (const auto &cell : this->get_dof_handler().active_cell_iterators())
         if (cell->is_locally_owned())
@@ -313,36 +310,20 @@ namespace aspect
               {
                 const double field_history =
                   0.5 * (old_field_values[q] + old_old_field_values[q]);
-                const double entropy =
-                  (field_history - average_field) * (field_history - average_field);
+                const double delta_q = field_history - average_field;
+                const double entropy = delta_q * delta_q;
 
-                // <E> is a volume average, so its transpose distributes the
-                // scalar seed as JxW/|Omega|. The seed of a global extremum is
-                // split evenly across all quadrature points in its tolerance-
-                // defined active set so a symmetric plateau acts as one
-                // global extremum.
-                double bar_entropy =
+                if (std::abs(entropy - target_extremum) <= extremum_tolerance)
+                  extremum_hits.push_back({cell, q, delta_q});
+
+                const double bar_entropy =
                   bar_average_entropy * fe_values.JxW(q) / global_area;
-                if (upper_branch
-                    && std::abs(entropy - global_max_entropy) <= extremum_tolerance)
-                  bar_entropy += bar_max_entropy_per_point;
-                if (!upper_branch
-                    && std::abs(entropy - global_min_entropy) <= extremum_tolerance)
-                  bar_entropy += bar_min_entropy_per_point;
-
-                // E=(q_h-q_avg)^2 gives
-                //   bar(q_h)   =  2(q_h-q_avg) bar(E),
-                //   bar(q_avg) = -2(q_h-q_avg) bar(E).
-                // Because q_h is the arithmetic midpoint, both stored
-                // histories receive one half of bar(q_h).
-                const double bar_field_history =
-                  2.0 * (field_history - average_field) * bar_entropy;
-                local_bar_average_field +=
-                  -2.0 * (field_history - average_field) * bar_entropy;
+                const double bar_field_history = 2.0 * delta_q * bar_entropy;
+                local_bar_average_field += -2.0 * delta_q * bar_entropy;
 
                 for (unsigned int i = 0; i < dofs_per_cell; ++i)
                   if (this->get_fe().system_to_component_index(i).first
-                      == advection_field.component_index(this->introspection()))
+                      == field_component_index)
                     {
                       const double contribution =
                         0.5 * bar_field_history
@@ -355,12 +336,60 @@ namespace aspect
             this->get_current_constraints().distribute_local_to_global(local_previous,
                                                                        local_dof_indices,
                                                                        previous_field_adjoint);
-            AssertThrow(previous_previous_field_adjoint != nullptr,
-                        ExcInternalError());
             this->get_current_constraints().distribute_local_to_global(local_previous_previous,
                                                                        local_dof_indices,
                                                                        *previous_previous_field_adjoint);
           }
+
+      const unsigned int global_extremum_count =
+        Utilities::MPI::sum(static_cast<unsigned int>(extremum_hits.size()),
+                            this->get_mpi_communicator());
+      const double bar_extremum_per_point =
+        (global_extremum_count > 0)
+        ? (upper_branch ? bar_max_entropy : bar_min_entropy)
+          / static_cast<double>(global_extremum_count)
+        : 0.0;
+
+      // Sparse touch of only the extremum-hit cells (typically a tiny subset).
+      if (bar_extremum_per_point != 0.0 && !extremum_hits.empty())
+        {
+          typename DoFHandler<dim>::active_cell_iterator last_cell;
+          bool has_last_cell = false;
+          for (const auto &hit : extremum_hits)
+            {
+              if (!has_last_cell || hit.cell != last_cell)
+                {
+                  fe_values.reinit(hit.cell);
+                  hit.cell->get_dof_indices(local_dof_indices);
+                  last_cell = hit.cell;
+                  has_last_cell = true;
+                }
+              local_previous = 0.0;
+              local_previous_previous = 0.0;
+              const double bar_field_history =
+                2.0 * hit.field_history_minus_avg * bar_extremum_per_point;
+              local_bar_average_field +=
+                -2.0 * hit.field_history_minus_avg * bar_extremum_per_point;
+
+              for (unsigned int i = 0; i < dofs_per_cell; ++i)
+                if (this->get_fe().system_to_component_index(i).first
+                    == field_component_index)
+                  {
+                    const double contribution =
+                      0.5 * bar_field_history
+                      * fe_values[field_extractor].value(i, hit.q);
+                    local_previous(i) += contribution;
+                    local_previous_previous(i) += contribution;
+                  }
+
+              this->get_current_constraints().distribute_local_to_global(local_previous,
+                                                                         local_dof_indices,
+                                                                         previous_field_adjoint);
+              this->get_current_constraints().distribute_local_to_global(local_previous_previous,
+                                                                         local_dof_indices,
+                                                                         *previous_previous_field_adjoint);
+            }
+        }
 
       previous_field_adjoint.compress(VectorOperation::add);
       previous_previous_field_adjoint->compress(VectorOperation::add);
@@ -377,7 +406,8 @@ namespace aspect
       const ForwardStateView<dim> &snapshot,
       const double bar_average_field,
       LinearAlgebra::BlockVector &previous_field_adjoint,
-      LinearAlgebra::BlockVector *previous_previous_field_adjoint) const
+      LinearAlgebra::BlockVector *previous_previous_field_adjoint,
+      const GlobalEntropyScalars *cached_scalars) const
     {
       if (bar_average_field == 0.0)
         return;
@@ -391,9 +421,13 @@ namespace aspect
       const unsigned int dofs_per_cell = this->get_fe().dofs_per_cell;
       const FEValuesExtractors::Scalar field_extractor =
         advection_field.scalar_extractor(this->introspection());
+      const unsigned int field_component_index =
+        advection_field.component_index(this->introspection());
 
       const std::pair<double, double> global_field_range =
-        simulator->get_extrapolated_advection_field_range(advection_field);
+        (cached_scalars != nullptr)
+        ? cached_scalars->field_range
+        : simulator->get_extrapolated_advection_field_range(advection_field);
       const double global_min_field = global_field_range.first;
       const double global_max_field = global_field_range.second;
       const double extremum_tolerance =
@@ -402,14 +436,6 @@ namespace aspect
                           std::abs(global_max_field)
                          });
 
-      // q_avg=(q_min+q_max)/2 is formed from extrema of the extrapolated field
-      //
-      //   q* = (1+dt/dt_old) q_{n-1} - (dt/dt_old) q_{n-2}.
-      //
-      // The min/max operation is nonsmooth. Split each extremum seed evenly
-      // over every sampled quadrature location in its tolerance-defined
-      // active set. This deterministic generalized derivative is the same
-      // convention used by the finite-difference diagnostics.
       FEValues<dim> fe_values(this->get_mapping(),
                               this->get_fe(),
                               quadrature_formula,
@@ -419,6 +445,25 @@ namespace aspect
       std::vector<double> old_old_field_values(quadrature_formula.size());
       std::vector<types::global_dof_index> local_dof_indices(dofs_per_cell);
 
+      const double old_factor =
+        (snapshot.timestep_number > 1)
+        ? 1.0 + snapshot.time_step / snapshot.old_time_step
+        : 1.0;
+      const double old_old_factor =
+        (snapshot.timestep_number > 1)
+        ? -snapshot.time_step / snapshot.old_time_step
+        : 0.0;
+
+      // Single full-mesh scan: count active min/max hits and record the sparse
+      // list of hit (cell, q) pairs so the scatter touches only those cells.
+      struct RangeHit
+      {
+        typename DoFHandler<dim>::active_cell_iterator cell;
+        unsigned int q;
+        bool is_min;
+        bool is_max;
+      };
+      std::vector<RangeHit> range_hits;
       unsigned int local_min_count = 0;
       unsigned int local_max_count = 0;
 
@@ -436,13 +481,18 @@ namespace aspect
               {
                 const double extrapolated_field =
                   (snapshot.timestep_number > 1)
-                  ? (1.0 + snapshot.time_step / snapshot.old_time_step) * old_field_values[q]
-                  - snapshot.time_step / snapshot.old_time_step * old_old_field_values[q]
+                  ? old_factor * old_field_values[q] + old_old_factor * old_old_field_values[q]
                   : old_field_values[q];
-                if (std::abs(extrapolated_field - global_min_field) <= extremum_tolerance)
+                const bool hit_min =
+                  std::abs(extrapolated_field - global_min_field) <= extremum_tolerance;
+                const bool hit_max =
+                  std::abs(extrapolated_field - global_max_field) <= extremum_tolerance;
+                if (hit_min)
                   ++local_min_count;
-                if (std::abs(extrapolated_field - global_max_field) <= extremum_tolerance)
+                if (hit_max)
                   ++local_max_count;
+                if (hit_min || hit_max)
+                  range_hits.push_back({cell, q, hit_min, hit_max});
               }
           }
 
@@ -459,82 +509,59 @@ namespace aspect
                         << global_min_count << "/" << global_max_count
                         << std::endl;
 
-      // Since q_avg=0.5(q_min+q_max), both extrema receive half of the
-      // incoming seed. Division by the active-set cardinality ensures that a
-      // plateau represents one global extremum rather than multiplying the
-      // derivative by the number of MPI-owned samples on that plateau.
       const double bar_min_extrapolated =
         0.5 * bar_average_field / static_cast<double>(global_min_count);
       const double bar_max_extrapolated =
         0.5 * bar_average_field / static_cast<double>(global_max_count);
-      const double old_factor =
-        (snapshot.timestep_number > 1)
-        ? 1.0 + snapshot.time_step / snapshot.old_time_step
-        : 1.0;
-      const double old_old_factor =
-        (snapshot.timestep_number > 1)
-        ? -snapshot.time_step / snapshot.old_time_step
-        : 0.0;
 
-      // Apply the transpose of the extrapolation map. BDF1 has only q_{n-1};
-      // BDF2 sends old_factor*bar(q*) to q_{n-1} and
-      // old_old_factor*bar(q*) to q_{n-2}. The FE scatter below is precisely
-      // the transpose of evaluating those history fields at quadrature
-      // points.
       Vector<double> local_previous(dofs_per_cell);
       Vector<double> local_previous_previous(dofs_per_cell);
 
-      for (const auto &cell : this->get_dof_handler().active_cell_iterators())
-        if (cell->is_locally_owned())
-          {
-            fe_values.reinit(cell);
-            cell->get_dof_indices(local_dof_indices);
-            fe_values[field_extractor].get_function_values(simulator->old_solution,
-                                                           old_field_values);
-            if (snapshot.timestep_number > 1)
-              fe_values[field_extractor].get_function_values(simulator->old_old_solution,
-                                                             old_old_field_values);
-            local_previous = 0.0;
-            local_previous_previous = 0.0;
+      // Sparse scatter touching ONLY cells that hit global min or max.
+      if (!range_hits.empty())
+        {
+          typename DoFHandler<dim>::active_cell_iterator last_cell;
+          bool has_last_cell = false;
+          for (const auto &hit : range_hits)
+            {
+              if (!has_last_cell || hit.cell != last_cell)
+                {
+                  fe_values.reinit(hit.cell);
+                  hit.cell->get_dof_indices(local_dof_indices);
+                  last_cell = hit.cell;
+                  has_last_cell = true;
+                }
+              local_previous = 0.0;
+              local_previous_previous = 0.0;
 
-            for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
-              {
-                const double extrapolated_field =
-                  (snapshot.timestep_number > 1)
-                  ? old_factor * old_field_values[q]
-                  + old_old_factor * old_old_field_values[q]
-                  : old_field_values[q];
-                double bar_extrapolated_field = 0.0;
-                if (std::abs(extrapolated_field - global_min_field) <= extremum_tolerance)
-                  bar_extrapolated_field += bar_min_extrapolated;
-                if (std::abs(extrapolated_field - global_max_field) <= extremum_tolerance)
-                  bar_extrapolated_field += bar_max_extrapolated;
+              double bar_extrapolated_field = 0.0;
+              if (hit.is_min)
+                bar_extrapolated_field += bar_min_extrapolated;
+              if (hit.is_max)
+                bar_extrapolated_field += bar_max_extrapolated;
 
-                if (bar_extrapolated_field == 0.0)
-                  continue;
+              for (unsigned int i = 0; i < dofs_per_cell; ++i)
+                if (this->get_fe().system_to_component_index(i).first
+                    == field_component_index)
+                  {
+                    const double phi_field =
+                      fe_values[field_extractor].value(i, hit.q);
+                    local_previous(i) +=
+                      old_factor * bar_extrapolated_field * phi_field;
+                    if (snapshot.timestep_number > 1)
+                      local_previous_previous(i) +=
+                        old_old_factor * bar_extrapolated_field * phi_field;
+                  }
 
-                for (unsigned int i = 0; i < dofs_per_cell; ++i)
-                  if (this->get_fe().system_to_component_index(i).first
-                      == advection_field.component_index(this->introspection()))
-                    {
-                      const double phi_field =
-                        fe_values[field_extractor].value(i, q);
-                      local_previous(i) +=
-                        old_factor * bar_extrapolated_field * phi_field;
-                      if (snapshot.timestep_number > 1)
-                        local_previous_previous(i) +=
-                          old_old_factor * bar_extrapolated_field * phi_field;
-                    }
-              }
-
-            this->get_current_constraints().distribute_local_to_global(local_previous,
-                                                                       local_dof_indices,
-                                                                       previous_field_adjoint);
-            if (snapshot.timestep_number > 1)
-              this->get_current_constraints().distribute_local_to_global(local_previous_previous,
+              this->get_current_constraints().distribute_local_to_global(local_previous,
                                                                          local_dof_indices,
-                                                                         *previous_previous_field_adjoint);
-          }
+                                                                         previous_field_adjoint);
+              if (snapshot.timestep_number > 1)
+                this->get_current_constraints().distribute_local_to_global(local_previous_previous,
+                                                                           local_dof_indices,
+                                                                           *previous_previous_field_adjoint);
+            }
+        }
 
       previous_field_adjoint.compress(VectorOperation::add);
       if (snapshot.timestep_number > 1)
@@ -669,18 +696,79 @@ namespace aspect
       const FEValuesExtractors::Scalar field_extractor =
         advection_field.scalar_extractor(this->introspection());
 
-      const std::pair<double, double> global_field_range =
+      // Compute all global EV scalars ONCE per reverse step and reuse them
+      // across the local estimator loop, add_global_entropy_variation_transpose,
+      // and add_extrapolated_field_average_transpose.
+      GlobalEntropyScalars cached_scalars;
+      cached_scalars.field_range =
         simulator->get_extrapolated_advection_field_range(advection_field);
-      const double average_field =
-        0.5 * (global_field_range.first + global_field_range.second);
-      const double global_field_variation =
-        global_field_range.second - global_field_range.first;
-      const double global_entropy_variation =
-        stabilization_alpha == 2
-        ? simulator->get_entropy_variation(average_field, advection_field)
-        : numbers::signaling_nan<double>();
-      const double global_max_velocity =
+      cached_scalars.average_field =
+        0.5 * (cached_scalars.field_range.first + cached_scalars.field_range.second);
+      cached_scalars.global_field_variation =
+        cached_scalars.field_range.second - cached_scalars.field_range.first;
+      cached_scalars.global_max_velocity =
         simulator->get_maximal_velocity(simulator->old_solution);
+
+      if (stabilization_alpha == 2)
+        {
+          // Match Simulator::get_entropy_variation() (default Q1 mapping).
+          const Quadrature<dim> &entropy_quadrature =
+            advection_field.is_temperature()
+            ? this->introspection().quadratures.temperature
+            : this->introspection().quadratures.compositional_fields[advection_field.compositional_variable];
+          FEValues<dim> entropy_fe_values(this->get_fe(),
+                                          entropy_quadrature,
+                                          update_values | update_JxW_values);
+          std::vector<double> entropy_old(entropy_quadrature.size());
+          std::vector<double> entropy_old_old(entropy_quadrature.size());
+          double local_min_entropy = std::numeric_limits<double>::max();
+          double local_max_entropy = std::numeric_limits<double>::lowest();
+          double local_entropy_integrated = 0.0;
+          double local_area = 0.0;
+
+          for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+            if (cell->is_locally_owned())
+              {
+                entropy_fe_values.reinit(cell);
+                entropy_fe_values[field_extractor].get_function_values(simulator->old_solution,
+                                                                       entropy_old);
+                entropy_fe_values[field_extractor].get_function_values(simulator->old_old_solution,
+                                                                       entropy_old_old);
+                for (unsigned int q = 0; q < entropy_fe_values.n_quadrature_points; ++q)
+                  {
+                    const double field_history =
+                      0.5 * (entropy_old[q] + entropy_old_old[q]);
+                    const double diff = field_history - cached_scalars.average_field;
+                    const double entropy = diff * diff;
+                    local_min_entropy = std::min(local_min_entropy, entropy);
+                    local_max_entropy = std::max(local_max_entropy, entropy);
+                    local_entropy_integrated += entropy * entropy_fe_values.JxW(q);
+                    local_area += entropy_fe_values.JxW(q);
+                  }
+              }
+
+          cached_scalars.min_entropy =
+            -Utilities::MPI::max(-local_min_entropy, this->get_mpi_communicator());
+          cached_scalars.max_entropy =
+            Utilities::MPI::max(local_max_entropy, this->get_mpi_communicator());
+          const double global_entropy_integrated =
+            Utilities::MPI::sum(local_entropy_integrated, this->get_mpi_communicator());
+          cached_scalars.global_area =
+            Utilities::MPI::sum(local_area, this->get_mpi_communicator());
+          cached_scalars.average_entropy =
+            global_entropy_integrated / cached_scalars.global_area;
+          cached_scalars.entropy_variation =
+            std::max(cached_scalars.max_entropy - cached_scalars.average_entropy,
+                     cached_scalars.average_entropy - cached_scalars.min_entropy);
+          cached_scalars.has_entropy_statistics = true;
+        }
+      else
+        cached_scalars.entropy_variation = numbers::signaling_nan<double>();
+
+      const double average_field = cached_scalars.average_field;
+      const double global_field_variation = cached_scalars.global_field_variation;
+      const double global_entropy_variation = cached_scalars.entropy_variation;
+      const double global_max_velocity = cached_scalars.global_max_velocity;
 
       // The forward cell coefficient is the smaller of a transport cap and
       // an entropy-residual estimate:
@@ -735,6 +823,25 @@ namespace aspect
       double local_bar_global_entropy_variation = 0.0;
       double local_bar_average_field = 0.0;
       const bool use_bdf2_scheme = (snapshot.timestep_number > 1);
+      const unsigned int n_q_points = quadrature_formula.size();
+
+      // Hoist material-model scratch containers outside the cell loop so each
+      // active cell reuses them with zero heap allocations and evaluates the
+      // material model at most ONCE per cell.
+      MaterialModel::MaterialModelInputs<dim> in(n_q_points,
+                                                 this->n_compositional_fields());
+      MaterialModel::MaterialModelOutputs<dim> out(n_q_points,
+                                                   this->n_compositional_fields());
+      in.requested_properties =
+        MaterialModel::MaterialProperties::equation_of_state_properties |
+        MaterialModel::MaterialProperties::thermal_conductivity;
+      MaterialModelOutputAdjoints<dim> bar_out(n_q_points);
+      MaterialModelInputAdjoints<dim> bar_in(n_q_points,
+                                             this->n_compositional_fields());
+      const MaterialModelAdjoint<dim> material_model_adjoint(*simulator);
+      const MaterialModelInputAdjointScatter<dim> material_input_scatter(*simulator);
+      std::vector<double> advection_prefactor_values(n_q_points, 1.0);
+      std::vector<double> conductivity_values(n_q_points, 0.0);
 
       // Work cell by cell because the forward estimator stores one
       // artificial-viscosity coefficient per active cell. Only cells with a
@@ -838,26 +945,24 @@ namespace aspect
             const double h = cell->diameter();
             const double gamma = this->get_parameters().stabilization_gamma;
             double max_advection_prefactor = 1.0;
-            std::vector<double> advection_prefactor_values(fe_values.n_quadrature_points, 1.0);
-            std::vector<double> conductivity_values(fe_values.n_quadrature_points, physical_diffusion);
+            std::fill(advection_prefactor_values.begin(), advection_prefactor_values.end(), 1.0);
+            std::fill(conductivity_values.begin(), conductivity_values.end(), physical_diffusion);
 
             if (advection_field.is_temperature())
               {
                 // For temperature, the entropy residual uses material
-                // prefactors evaluated at the time-centered old states. These
-                // values are needed both to decide the active max locations
-                // and to push derivatives back through rho*C_p where needed.
-                MaterialModel::MaterialModelInputs<dim> in(fe_values,
-                                                           cell,
-                                                           this->introspection(),
-                                                           simulator->current_linearization_point);
-                MaterialModel::MaterialModelOutputs<dim> out(fe_values.n_quadrature_points,
-                                                             this->n_compositional_fields());
-                in.requested_properties =
-                  MaterialModel::MaterialProperties::equation_of_state_properties |
-                  MaterialModel::MaterialProperties::thermal_conductivity;
+                // prefactors evaluated at the time-centered old states. Reuse
+                // hoisted in/out containers and avoid a second evaluate() inside
+                // the prefactor transpose lambda below.
+                in.reinit(fe_values,
+                          cell,
+                          this->introspection(),
+                          simulator->current_linearization_point,
+                          /*compute_strain_rate=*/false);
+                if (in.strain_rate.size() != n_q_points)
+                  in.strain_rate.resize(n_q_points);
 
-                for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
+                for (unsigned int q = 0; q < n_q_points; ++q)
                   {
                     in.temperature[q] =
                       0.5 * (old_temperature_values[q] + old_old_temperature_values[q]);
@@ -876,12 +981,12 @@ namespace aspect
 
                 if (this->get_parameters().formulation_temperature_equation ==
                     Parameters<dim>::Formulation::TemperatureEquation::reference_density_profile)
-                  for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
+                  for (unsigned int q = 0; q < n_q_points; ++q)
                     out.densities[q] =
                       this->get_adiabatic_conditions().density(fe_values.quadrature_point(q));
 
                 max_advection_prefactor = 0.0;
-                for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
+                for (unsigned int q = 0; q < n_q_points; ++q)
                   {
                     advection_prefactor_values[q] =
                       out.densities[q] * out.specific_heat[q];
@@ -907,51 +1012,23 @@ namespace aspect
                   Parameters<dim>::Formulation::TemperatureEquation::reference_density_profile)
                 return;
 
-              // Local VJP for rho*C_p at a single quadrature point of the
-              // entropy-viscosity estimator. The scatter weights are 0.5 and
-              // 0.5 because this estimator evaluates material inputs at the
-              // midpoint of old and old-old states rather than the BDF
-              // extrapolation used in the advection matrix.
-              MaterialModel::MaterialModelInputs<dim> in(fe_values,
-                                                         cell,
-                                                         this->introspection(),
-                                                         simulator->current_linearization_point);
-              MaterialModel::MaterialModelOutputs<dim> out(fe_values.n_quadrature_points,
-                                                           this->n_compositional_fields());
-
-              in.requested_properties =
-                MaterialModel::MaterialProperties::equation_of_state_properties;
-              for (unsigned int qp = 0; qp < fe_values.n_quadrature_points; ++qp)
-                {
-                  in.temperature[qp] =
-                    0.5 * (old_temperature_values[qp] + old_old_temperature_values[qp]);
-                  in.pressure[qp] =
-                    0.5 * (old_pressure_values[qp] + old_old_pressure_values[qp]);
-                  in.velocity[qp] =
-                    0.5 * (old_velocity_values[qp] + old_old_velocity_values[qp]);
-                  in.strain_rate[qp] =
-                    0.5 * (old_strain_rates[qp] + old_old_strain_rates[qp]);
-                  for (unsigned int cc = 0; cc < this->introspection().n_compositional_fields; ++cc)
-                    in.composition[qp][cc] =
-                      0.5 * (old_composition_values[cc][qp]
-                             + old_old_composition_values[cc][qp]);
-                }
-
-              this->get_material_model().evaluate(in, out);
-
-              MaterialModelOutputAdjoints<dim> bar_out(fe_values.n_quadrature_points);
+              // Reuse in/out already evaluated for this cell at the midpoint
+              // old/old-old state above!
+              std::fill(bar_out.densities.begin(), bar_out.densities.end(), 0.0);
+              std::fill(bar_out.specific_heat.begin(), bar_out.specific_heat.end(), 0.0);
               bar_out.densities[q] += out.specific_heat[q] * bar_advection_prefactor;
               bar_out.specific_heat[q] += out.densities[q] * bar_advection_prefactor;
 
-              MaterialModelInputAdjoints<dim> bar_in(fe_values.n_quadrature_points,
-                                                     this->n_compositional_fields());
-              const MaterialModelAdjoint<dim> material_model_adjoint(*simulator);
+              std::fill(bar_in.temperature.begin(), bar_in.temperature.end(), 0.0);
+              std::fill(bar_in.pressure.begin(), bar_in.pressure.end(), 0.0);
+              for (auto &comp_vec : bar_in.composition)
+                std::fill(comp_vec.begin(), comp_vec.end(), 0.0);
+
               material_model_adjoint.apply_derivative_transpose(in,
                                                                 out,
                                                                 bar_out,
                                                                 bar_in);
 
-              const MaterialModelInputAdjointScatter<dim> material_input_scatter(*simulator);
               material_input_scatter.scatter_temperature_advection_inputs(
                 fe_values,
                 local_dof_indices,
@@ -1319,14 +1396,16 @@ namespace aspect
                                                  estimator_previous_field_adjoint,
                                                  snapshot.timestep_number > 1
                                                  ? &estimator_previous_previous_field_adjoint
-                                                 : nullptr);
+                                                 : nullptr,
+                                                 &cached_scalars);
           add_extrapolated_field_average_transpose(advection_field,
                                                    snapshot,
                                                    bar_average_field,
                                                    estimator_previous_field_adjoint,
                                                    snapshot.timestep_number > 1
                                                    ? &estimator_previous_previous_field_adjoint
-                                                   : nullptr);
+                                                   : nullptr,
+                                                   &cached_scalars);
         }
 
       // All temporaries have completed their collective export. The block

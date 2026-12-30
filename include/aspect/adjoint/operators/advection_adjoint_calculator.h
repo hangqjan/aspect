@@ -266,6 +266,33 @@ namespace aspect
                                                      std::vector<LinearAlgebra::BlockVector> *previous_composition_adjoints,
                                                      std::vector<LinearAlgebra::BlockVector> *previous_previous_composition_adjoints) const;
 
+        /**
+         * Fused single-pass assembly of all advection-residual transposes that
+         * share the primary QGauss(deg + 1) quadrature rule and mapping:
+         * BDF history mass transpose, extrapolated-velocity transport
+         * transpose, temperature material-prefactor (\rho C_p) transpose, and
+         * (when entropy viscosity is active) the cellwise artificial-viscosity
+         * coefficient seed.
+         *
+         * Expects a locally-relevant (ghosted) view @p z_read of the
+         * transposed advection solution so that all fused contributions reuse
+         * a single FEValues::reinit(), a single MaterialModel::evaluate() per
+         * cell, and a single vector compress() per target block vector.
+         */
+        void
+        accumulate_fused_advection_residual_transposes(
+          const AdvectionField &advection_field,
+          const ForwardStateView<dim> &snapshot,
+          const LinearAlgebra::BlockVector &z_read,
+          const bool compute_ev_coefficient_seed,
+          std::vector<double> &artificial_viscosity_seed,
+          LinearAlgebra::BlockVector &previous_field_adjoint,
+          LinearAlgebra::BlockVector *previous_previous_field_adjoint,
+          LinearAlgebra::BlockVector &previous_stokes_adjoint_rhs,
+          LinearAlgebra::BlockVector *previous_previous_stokes_adjoint_rhs,
+          std::vector<LinearAlgebra::BlockVector> *previous_composition_adjoints = nullptr,
+          std::vector<LinearAlgebra::BlockVector> *previous_previous_composition_adjoints = nullptr) const;
+
         Simulator<dim> *simulator;
     };
   }
