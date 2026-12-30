@@ -27,6 +27,7 @@ namespace aspect
     struct SelfGravitatingGeoidOperatorInputs
     {
       SelfGravitatingDensityMoments density_moments;
+      /** Both stresses are compression positive, tau = -n . traction - mean pressure. */
       SphericalHarmonicCoefficients surface_reduced_stress;
       SphericalHarmonicCoefficients cmb_reduced_stress;
       double outer_radius;
@@ -36,6 +37,9 @@ namespace aspect
       double bottom_boundary_density;
       double density_above;
       double density_below;
+      /** Fixed model choice, not a differentiation direction. Disable only
+       * the potential terms in the stress balance for matched comparisons. */
+      bool include_potential_feedback = true;
     };
 
     /** The four explicit fields x=(surface topo, CMB topo, surface geoid, CMB geoid). */
@@ -50,7 +54,7 @@ namespace aspect
 
     /**
      * Spectral reverse seeds for the four physical channels of the forward
-     * right-hand side (-tau_t, +tau_b, Gamma I_t, Gamma I_b).
+     * right-hand side (+tau_t, -tau_b, Gamma I_t, Gamma I_b).
      */
     struct SelfGravitatingGeoidRHSSeeds
     {
@@ -92,8 +96,7 @@ namespace aspect
      * Coupled self-gravity spectral operator. It implements the audited l>=2
      * real-harmonic 4x4 forward solve and its fixed-matrix spectral transpose.
      * Fixed-A spectral propagation is complemented by explicit density-mean
-     * matrix derivatives; geometry, gravity, and external-density derivatives
-     * remain outside this class.
+     * matrix derivatives. The optional Sacado pullback covers all spectral inputs.
      */
     class SelfGravitatingGeoidOperator
     {
@@ -110,6 +113,16 @@ namespace aspect
         apply_transpose(const SelfGravitatingGeoidOperatorInputs &inputs,
                         const SelfGravitatingGeoidCoefficients &solution_seed) const;
 
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+        /** Partial derivatives in the layout of inputs. Pass apply(inputs) as
+         * forward_solution. Radius and gravity derivatives hold the input
+         * moments and stresses fixed and exclude upstream FE dependencies. */
+        SelfGravitatingGeoidOperatorInputs
+        sacado_pullback(const SelfGravitatingGeoidOperatorInputs &inputs,
+                        const SelfGravitatingGeoidCoefficients &forward_solution,
+                        const SelfGravitatingGeoidCoefficients &solution_seed) const;
+#endif
+
         /** Exact dA_l/d rho_bar for one of the two boundary density means. */
         static std::array<std::array<double, 4>, 4>
         matrix_density_derivative_for_degree(
@@ -124,6 +137,11 @@ namespace aspect
                                    const SelfGravitatingGeoidTransposeCoefficients &transpose_solution) const;
 
       private:
+        SelfGravitatingGeoidTransposeCoefficients
+        solve_transpose(const SelfGravitatingGeoidOperatorInputs &inputs,
+                        const SelfGravitatingGeoidCoefficients &solution_seed,
+                        bool hand_rhs) const;
+
         static std::array<std::array<double, 4>, 4>
         matrix_for_degree(const SelfGravitatingGeoidOperatorInputs &inputs,
                           unsigned int degree);

@@ -12,10 +12,46 @@
 #include <aspect/postprocess/dynamic_topography.h>
 #include <aspect/postprocess/forward_boundary_reduced_stress.h>
 #include <aspect/simulator.h>
+#include <aspect/material_model/reference_profile_visco_plastic.h>
 
+#include <aspect/adjoint/objective/automatic_loss.h>
+#include <fstream>
+#include <iomanip>
 #include <algorithm>
 #include <cmath>
 #include <limits>
+
+namespace aspect::Adjoint::Objective
+{
+  template <>
+  struct ObservationAdd<Postprocess::SelfGravitatingGeoidCoefficients>
+  {
+    using Fields = Postprocess::SelfGravitatingGeoidCoefficients;
+    static void apply(Fields &a, const Fields &b)
+    {
+      for (const auto field : {&Fields::surface_topography, &Fields::cmb_topography,
+                               &Fields::surface_geoid, &Fields::cmb_geoid})
+        ObservationAdd<Harmonics>::apply(a.*field,b.*field);
+    }
+  };
+
+  template <>
+  struct ObservationAdd<Postprocess::SelfGravitatingGeoidOperatorInputs>
+  {
+    using Inputs = Postprocess::SelfGravitatingGeoidOperatorInputs;
+    static void apply(Inputs &a, const Inputs &b)
+    {
+      ObservationAdd<Harmonics>::apply(a.surface_reduced_stress,b.surface_reduced_stress);
+      ObservationAdd<Harmonics>::apply(a.cmb_reduced_stress,b.cmb_reduced_stress);
+      ObservationAdd<Harmonics>::apply(a.density_moments.at_surface,b.density_moments.at_surface);
+      ObservationAdd<Harmonics>::apply(a.density_moments.at_cmb,b.density_moments.at_cmb);
+      for (const auto field : {&Inputs::top_boundary_density, &Inputs::bottom_boundary_density,
+                               &Inputs::surface_gravity, &Inputs::outer_radius, &Inputs::inner_radius,
+                               &Inputs::density_above, &Inputs::density_below})
+        a.*field += b.*field;
+    }
+  };
+}
 
 namespace aspect
 {
@@ -49,8 +85,9 @@ namespace aspect
       // radii, gravity, and boundary mean densities. The external densities
       // also enter the CBF topography conversion, so accepting inconsistent
       // values here would break forward/transpose duality.
-      const Postprocess::SelfGravitatingGeoidOperatorInputs result =
+      Postprocess::SelfGravitatingGeoidOperatorInputs result =
         Postprocess::compute_self_gravitating_geoid_inputs(*this, minimum_degree, maximum_degree);
+      result.include_potential_feedback = include_potential_feedback;
       const double scale = std::max({1.0, std::abs(density_above), std::abs(density_below),
                                      std::abs(result.density_above), std::abs(result.density_below)
                                     });
@@ -62,136 +99,6 @@ namespace aspect
     }
 
     template <int dim>
-    Postprocess::SelfGravitatingGeoidCoefficients
-    SelfGravitatingGeoidObjective<dim>::forward_coefficients() const
-    {
-      return Postprocess::SelfGravitatingGeoidOperator().apply(inputs());
-    }
-
-    template <int dim>
-    Postprocess::SelfGravitatingGeoidCoefficients
-    SelfGravitatingGeoidObjective<dim>::coefficient_seed() const
-    {
-      // For the four-field least-squares functional
-      //
-      //   J=1/2 sum_k w_k ||x_k-x_k^obs||_2^2,
-      //
-      // the coefficient seed is bar(x_k)=w_k(x_k-x_k^obs). The same weights
-      // apply to cosine and sine components; the four fields remain distinct
-      // because the coupled 4x4 operator mixes them in its transpose.
-      Postprocess::SelfGravitatingGeoidCoefficients seed = forward_coefficients();
-      const std::array<Postprocess::SphericalHarmonicCoefficients *, 4> fields = {{
-          &seed.surface_topography, &seed.cmb_topography,
-          &seed.surface_geoid, &seed.cmb_geoid
-        }
-      };
-      for (unsigned int field = 0; field < fields.size(); ++field)
-        for (unsigned int index = 0; index < fields[field]->size(); ++index)
-          {
-            fields[field]->cosine(index) = weights[index]
-                                           * (fields[field]->cosine(index)
-                                              - observed_coefficients[field].cosine(index));
-            fields[field]->sine(index) = weights[index]
-                                         * (fields[field]->sine(index)
-                                            - observed_coefficients[field].sine(index));
-          }
-      return seed;
-    }
-
-    template <int dim>
-    bool
-    SelfGravitatingGeoidObjective<dim>::has_traction_seed(
-      const Postprocess::SelfGravitatingGeoidRHSSeeds &seeds) const
-    {
-      return nonzero(seeds.surface_reduced_stress) || nonzero(seeds.cmb_reduced_stress);
-    }
-
-    template <int dim>
-    double
-    SelfGravitatingGeoidObjective<dim>::evaluate() const
-    {
-      const Postprocess::SelfGravitatingGeoidCoefficients forward = forward_coefficients();
-      const std::array<const Postprocess::SphericalHarmonicCoefficients *, 4> fields = {{
-          &forward.surface_topography, &forward.cmb_topography,
-          &forward.surface_geoid, &forward.cmb_geoid
-        }
-      };
-      double objective = 0.0;
-      // Accumulate in coefficient space rather than physical space. With the
-      // shared real-harmonic normalization this treats each stored (l,m)
-      // cosine/sine datum exactly as prescribed by its user weight.
-      for (unsigned int field = 0; field < fields.size(); ++field)
-        for (unsigned int index = 0; index < fields[field]->size(); ++index)
-          {
-            const double cosine_residual =
-              fields[field]->cosine(index)
-              - observed_coefficients[field].cosine(index);
-            const double sine_residual =
-              fields[field]->sine(index)
-              - observed_coefficients[field].sine(index);
-            objective += 0.5 * weights[index]
-                         * (cosine_residual * cosine_residual + sine_residual * sine_residual);
-          }
-      return objective;
-    }
-
-    template <int dim>
-    void
-    SelfGravitatingGeoidObjective<dim>::assemble_adjoint_right_hand_side(
-      LinearAlgebra::BlockVector &rhs) const
-    {
-      const Postprocess::SelfGravitatingGeoidOperatorInputs forward_inputs = inputs();
-      const Postprocess::SelfGravitatingGeoidTransposeCoefficients transpose =
-        Postprocess::SelfGravitatingGeoidOperator().apply_transpose(forward_inputs, coefficient_seed());
-      const auto &dynamic_topography = this->get_postprocess_manager().template
-                                       get_matching_active_plugin<Postprocess::DynamicTopography<dim>>();
-      const auto add_boundary = [&](const Postprocess::SphericalHarmonicCoefficients &traction_seed,
-                                    const Postprocess::DynamicTopographyBoundary boundary,
-                                    const double radius,
-                                    const double density_exterior)
-      {
-        if (!nonzero(traction_seed))
-          return;
-
-        // The spectral transpose first produces a seed for the boundary
-        // reduced-stress coefficients. Projection transpose converts it into
-        // an FE dual vector for CBF topography. The boundary operator then
-        // applies the transpose of CBF and reduced traction to obtain the
-        // velocity-pressure right-hand side of the physical Stokes adjoint.
-        LinearAlgebra::BlockVector topography_adjoint(
-          this->introspection().index_sets.system_partitioning,
-          this->introspection().index_sets.system_relevant_partitioning,
-          this->get_mpi_communicator());
-        double area = 0.0, pressure_weight = 0.0;
-        Postprocess::assemble_boundary_reduced_stress_transpose(
-          *this, traction_seed, boundary, radius, density_exterior,
-          topography_adjoint, area, pressure_weight);
-        DynamicTopographyBoundaryOperator<dim>(this->get_simulator()).add_state_transpose(
-          topography_adjoint, area, pressure_weight, density_exterior, rhs, boundary);
-      };
-      // Surface and CMB are two additive observation paths into the same
-      // Stokes state. Their transpose seeds therefore add to one RHS, after
-      // which the objective manager performs exactly one physical adjoint
-      // solve rather than solving separately for each boundary.
-      add_boundary(transpose.rhs_seeds.surface_reduced_stress,
-                   Postprocess::DynamicTopographyBoundary::surface,
-                   forward_inputs.outer_radius, dynamic_topography.get_density_above());
-      add_boundary(transpose.rhs_seeds.cmb_reduced_stress,
-                   Postprocess::DynamicTopographyBoundary::cmb,
-                   forward_inputs.inner_radius, dynamic_topography.get_density_below());
-    }
-
-    template <int dim>
-    bool
-    SelfGravitatingGeoidObjective<dim>::requires_physical_stokes_adjoint() const
-    {
-      const Postprocess::SelfGravitatingGeoidOperatorInputs forward_inputs = inputs();
-      const Postprocess::SelfGravitatingGeoidTransposeCoefficients transpose =
-        Postprocess::SelfGravitatingGeoidOperator().apply_transpose(forward_inputs, coefficient_seed());
-      return has_traction_seed(transpose.rhs_seeds);
-    }
-
-    template <int dim>
     std::set<std::string>
     SelfGravitatingGeoidObjective<dim>::required_forward_postprocessors() const
     {
@@ -199,31 +106,136 @@ namespace aspect
     }
 
     template <int dim>
-    void
-    SelfGravitatingGeoidObjective<dim>::add_direct_kernel_contributions(
-      const std::string &objective_name, KernelRepository<dim> &kernels) const
+    typename SelfGravitatingGeoidObjective<dim>::Scalar
+    SelfGravitatingGeoidObjective<dim>::build(Graph &graph, const bool evaluating) const
     {
-      const Postprocess::SelfGravitatingGeoidOperatorInputs forward_inputs = inputs();
-      const Postprocess::SelfGravitatingGeoidCoefficients forward_solution =
-        Postprocess::SelfGravitatingGeoidOperator().apply(forward_inputs);
-      const Postprocess::SelfGravitatingGeoidTransposeCoefficients transpose =
-        Postprocess::SelfGravitatingGeoidOperator().apply_transpose(forward_inputs, coefficient_seed());
+      return observation(graph,evaluating,nullptr);
+    }
+
+    template <int dim>
+    Objective::NativeConservativeSeed<dim>
+    SelfGravitatingGeoidObjective<dim>::native_conservative_seed() const
+    {
+      AssertThrow(dynamic_cast<const MaterialModel::ReferenceProfileViscoPlastic<dim> *>(&this->get_material_model())
+                  && this->get_parameters().use_conservative_reference_density_discretization
+                  && Utilities::MPI::n_mpi_processes(this->get_mpi_communicator())==1,
+                  ExcMessage("Native self-gravity currently supports only serial closed VP rheology controls."));
+      Objective::NativeConservativeSeed<dim> native;
+      native.physical_state.reinit(this->introspection().index_sets.system_partitioning,this->get_mpi_communicator());
+      native.physical_state=0.;
+      Graph graph;
+      Result result;
+      const auto objective=observation(graph,false,&native);
+      graph.reverse(objective,result);
+      return native;
+    }
+
+    template <int dim>
+    typename SelfGravitatingGeoidObjective<dim>::Scalar
+    SelfGravitatingGeoidObjective<dim>::observation(Graph &graph, const bool evaluating,
+                                                   Objective::NativeConservativeSeed<dim> *native) const
+    {
+      using Fields = Postprocess::SelfGravitatingGeoidCoefficients;
+      const auto data = graph.input(inputs(),[this,native](const Inputs &in, const Inputs &dual, Result &out)
+      {
+        if (!native)
+          {
+            collect(in,dual,out);
+            return;
+          }
+        // The admitted VP controls change rheology alone. Density moments
+        // and mean densities are fixed at fixed T and composition. Propagate
+        // both stress paths even if only the surface geoid was observed.
+        using Side = Postprocess::DynamicTopographyBoundary;
+        const ConservativeCBF<dim> cbf(this->get_simulator());
+        const auto add = [&](const Objective::Harmonics &seed, const Side side, const double radius)
+        {
+          if (!nonzero(seed)) return;
+          auto path=cbf.apply_reduced_stress(seed,side,radius);
+          native->physical_state+=path.physical_state_dual;
+          native->direct_paths.push_back(std::move(path));
+        };
+        add(dual.surface_reduced_stress,Side::surface,in.outer_radius);
+        add(dual.cmb_reduced_stress,Side::cmb,in.inner_radius);
+      });
+      const Postprocess::SelfGravitatingGeoidOperator op;
+      const auto solution = graph.map(data,[op](const Inputs &in) { return op.apply(in); },
+                                     [this,op](const Inputs &in, const Fields &x, const Fields &q)
+      {
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+        if (automatic)
+          return op.sacado_pullback(in,x,q);
+#endif
+        auto transpose = op.apply_transpose(in,q);
+        const auto matrix = op.matrix_density_sensitivity(in,x,transpose);
+        Inputs dual{};
+        dual.top_boundary_density = matrix.top_boundary_density;
+        dual.bottom_boundary_density = matrix.bottom_boundary_density;
+        dual.surface_reduced_stress = std::move(transpose.rhs_seeds.surface_reduced_stress);
+        dual.cmb_reduced_stress = std::move(transpose.rhs_seeds.cmb_reduced_stress);
+        dual.density_moments.at_surface = std::move(transpose.rhs_seeds.surface_density_moment);
+        dual.density_moments.at_cmb = std::move(transpose.rhs_seeds.cmb_density_moment);
+        return dual;
+      });
+
+      // The four losses share the solve. The reverse sweep adds their seeds
+      // before running the implicit transpose, including for a zero seed.
+      const std::array<Objective::Harmonics Fields::*,4> fields =
+      {{&Fields::surface_topography,&Fields::cmb_topography,&Fields::surface_geoid,&Fields::cmb_geoid}};
+      if (evaluating && write_coefficients && Utilities::MPI::this_mpi_process(this->get_mpi_communicator())==0)
+        {
+          std::ofstream file(this->get_output_directory()+"self_gravity_prediction.txt");
+          file << std::setprecision(17);
+          for (unsigned int i=0;i<solution.value().surface_geoid.size();++i)
+            {
+              for (const auto field:fields)
+                file << (solution.value().*field).cosine(i) << ' ' << (solution.value().*field).sine(i) << ' ';
+              file << '\n';
+            }
+          file.close();
+          AssertThrow(file,ExcMessage("Failed writing self-gravity coefficients."));
+        }
+      const auto component_loss = [&](unsigned int k)
+      {
+        const auto field = fields[k];
+        const auto component = graph.map(solution,[field](const Fields &x) { return x.*field; },
+                                        [field](const Fields &,const auto &,const Objective::Harmonics &seed)
+        {
+          Fields q;
+          for (auto *c : {&q.surface_topography,&q.cmb_topography,&q.surface_geoid,&q.cmb_geoid})
+            c->reinit(seed.minimum_degree(),seed.maximum_degree());
+          q.*field = seed;
+          return q;
+        });
+        return this->loss(graph,component,observed_coefficients[k],weights[k],1.,automatic);
+      };
+      auto total = component_loss(0);
+      for (unsigned int k=1; k<fields.size(); ++k)
+        total = graph.sum(total,component_loss(k));
+      return total;
+    }
+
+    template <int dim>
+    void
+    SelfGravitatingGeoidObjective<dim>::collect(const Inputs &forward_inputs,
+                                               const Inputs &dual, Result &out) const
+    {
       // The coupled spectral output depends on volume density by three
       // mathematically different paths: two explicit forcing moments and the
       // boundary mean densities inside A_l. The first two are the transpose of
       // b_l(rho); keep them separate from -z_l^T(dA_l/drho)x_l below.
-      kernels.add_contribution({objective_name, "self-gravitating surface density moment",
+      out.direct.add_contribution({"", "self-gravitating surface density moment",
                                 PhysicalProperty::density
                                },
                                Postprocess::compute_self_gravitating_density_moment_transpose(
-                                 *this, transpose.rhs_seeds.surface_density_moment,
+                                 *this, dual.density_moments.at_surface,
                                  forward_inputs.outer_radius, forward_inputs.inner_radius,
                                  Postprocess::SelfGravitatingDensityMoment::surface));
-      kernels.add_contribution({objective_name, "self-gravitating CMB density moment",
+      out.direct.add_contribution({"", "self-gravitating CMB density moment",
                                 PhysicalProperty::density
                                },
                                Postprocess::compute_self_gravitating_density_moment_transpose(
-                                 *this, transpose.rhs_seeds.cmb_density_moment,
+                                 *this, dual.density_moments.at_cmb,
                                  forward_inputs.outer_radius, forward_inputs.inner_radius,
                                  Postprocess::SelfGravitatingDensityMoment::cmb));
 
@@ -235,53 +247,30 @@ namespace aspect
       // Only the two area-weighted mantle means that construct A_l are chained
       // here. Explicit moments, CBF, and implicit-Stokes terms are independent
       // paths and must not be re-added through this contraction.
-      const Postprocess::SelfGravitatingMatrixDensitySensitivity matrix_sensitivity =
-        Postprocess::SelfGravitatingGeoidOperator().matrix_density_sensitivity(
-          forward_inputs, forward_solution, transpose);
       Vector<double> matrix_density_kernel =
         Postprocess::compute_boundary_mean_density_transpose(
           *this, Postprocess::BoundaryMeanDensityBoundary::top,
-          matrix_sensitivity.top_boundary_density);
+          dual.top_boundary_density);
       matrix_density_kernel += Postprocess::compute_boundary_mean_density_transpose(
                                  *this, Postprocess::BoundaryMeanDensityBoundary::bottom,
-                                 matrix_sensitivity.bottom_boundary_density);
-      kernels.add_contribution({objective_name, "self-gravity matrix density term",
+                                 dual.bottom_boundary_density);
+      out.direct.add_contribution({"", "self-gravity matrix density term",
                                 PhysicalProperty::density
                                }, matrix_density_kernel);
 
-      const auto &dynamic_topography = this->get_postprocess_manager().template
-                                       get_matching_active_plugin<Postprocess::DynamicTopography<dim>>();
-      const auto add_boundary = [&](const Postprocess::SphericalHarmonicCoefficients &traction_seed,
-                                    const Postprocess::DynamicTopographyBoundary boundary,
-                                    const double radius,
-                                    const double density_exterior)
+      using Side = Postprocess::DynamicTopographyBoundary;
+      const auto project = [&](const Objective::Harmonics &seed, const Side side,
+                               const double radius, const double exterior)
       {
-        if (!nonzero(traction_seed))
-          return;
-
-        // Reuse the same reduced-stress projection transpose as for the
-        // physical RHS, but now differentiate CBF with respect to density and
-        // viscosity while holding the Stokes state fixed. These are direct
-        // material kernels and are added to, not substituted for, the kernel
-        // obtained through the physical Stokes adjoint.
-        LinearAlgebra::BlockVector topography_adjoint(
-          this->introspection().index_sets.system_partitioning,
-          this->introspection().index_sets.system_relevant_partitioning,
-          this->get_mpi_communicator());
-        double area = 0.0, pressure_weight = 0.0;
-        Postprocess::assemble_boundary_reduced_stress_transpose(
-          *this, traction_seed, boundary, radius, density_exterior,
-          topography_adjoint, area, pressure_weight);
-        DynamicTopographyBoundaryOperator<dim>(this->get_simulator()).add_direct_kernel_contributions(
-          topography_adjoint, dynamic_topography.topography_vector(), density_exterior,
-          objective_name, kernels, boundary);
+        if (nonzero(seed))
+          this->boundary(out,side,exterior,[&](auto &v, double &area, double &pressure)
+          {
+            Postprocess::assemble_boundary_reduced_stress_transpose(
+              *this,seed,side,radius,exterior,v,area,pressure);
+          });
       };
-      add_boundary(transpose.rhs_seeds.surface_reduced_stress,
-                   Postprocess::DynamicTopographyBoundary::surface,
-                   forward_inputs.outer_radius, dynamic_topography.get_density_above());
-      add_boundary(transpose.rhs_seeds.cmb_reduced_stress,
-                   Postprocess::DynamicTopographyBoundary::cmb,
-                   forward_inputs.inner_radius, dynamic_topography.get_density_below());
+      project(dual.surface_reduced_stress,Side::surface,forward_inputs.outer_radius,forward_inputs.density_above);
+      project(dual.cmb_reduced_stress,Side::cmb,forward_inputs.inner_radius,forward_inputs.density_below);
     }
 
     template <int dim>
@@ -292,6 +281,15 @@ namespace aspect
       {
         prm.enter_subsection("Self-gravitating geoid");
         {
+          prm.declare_entry("Include potential feedback", "true", Patterns::Bool(),
+                            "Include the potential perturbations in both boundary stress balances. "
+                            "False keeps the reduced stress projection and potential evaluation unchanged "
+                            "for an objective-only comparison with uncoupled boundary deflections.");
+          prm.declare_entry("Derivative backend", "analytic", Patterns::Selection("analytic|sacado"),
+                            "Differentiate the coefficient loss and coupled spectral system. "
+                            "Both backends share the finite element transposes.");
+          prm.declare_entry("Write derivative RHS", "false", Patterns::Bool(),
+                            "Write owned velocity and pressure RHS entries per rank for diagnostics.");
           prm.declare_entry("Minimum spherical harmonic degree", "2", Patterns::Integer(2),
                             "Minimum coupled self-gravity harmonic degree. The coupled operator is defined only for l >= 2.");
           prm.declare_entry("Maximum spherical harmonic degree", "2", Patterns::Integer(2),
@@ -307,6 +305,10 @@ namespace aspect
               prm.declare_entry("Observed " + std::string(name) + " sine coefficients", "", Patterns::Anything(),
                                 "Observed coupled coefficient values in degree-major order.");
             }
+          prm.declare_entry("Write predicted coefficients","false",Patterns::Bool(),
+                            "Write cosine/sine pairs for surface and CMB topography, then surface and CMB geoid.");
+          prm.declare_entry("Field weights","1, 1, 1, 1",Patterns::List(Patterns::Double(0),4,4),
+                            "Multipliers for surface topography, CMB topography, surface geoid and CMB geoid.");
           prm.declare_entry("Coefficient weights", "", Patterns::Anything(),
                             "Optional nonnegative degree/order weights shared by all four coupled fields and by cosine/sine.");
           prm.declare_entry("Surface density above", "0", Patterns::Double(0.0),
@@ -327,6 +329,12 @@ namespace aspect
       {
         prm.enter_subsection("Self-gravitating geoid");
         {
+          this->pending.reset();
+          include_potential_feedback = prm.get_bool("Include potential feedback");
+          automatic = prm.get("Derivative backend") == "sacado";
+          if (automatic)
+            Objective::require_sacado();
+          this->rhs_prefix = prm.get_bool("Write derivative RHS") ? "self_gravity_rhs_" : "";
           minimum_degree = prm.get_integer("Minimum spherical harmonic degree");
           maximum_degree = prm.get_integer("Maximum spherical harmonic degree");
           density_above = prm.get_double("Surface density above");
@@ -359,12 +367,22 @@ namespace aspect
                                                             observed_sine);
             }
           const std::string weight_string = prm.get("Coefficient weights");
-          weights = weight_string.empty() ? std::vector<double>(count, 1.0)
-                    : Utilities::string_to_double(Utilities::split_string_list(weight_string));
-          AssertThrow(weights.size() == count,
-                      ExcMessage("The coupled self-gravity coefficient weight list has an invalid length."));
-          for (const double weight : weights)
-            AssertThrow(weight >= 0.0, ExcMessage("Coupled self-gravity coefficient weights must be nonnegative."));
+          write_coefficients = prm.get_bool("Write predicted coefficients");
+          const auto factors = Utilities::string_to_double(Utilities::split_string_list(prm.get("Field weights")));
+          const auto common = weight_string.empty() ? std::vector<double>(count,1.0)
+                              : Utilities::string_to_double(Utilities::split_string_list(weight_string));
+          AssertThrow(common.size()==count && factors.size()==weights.size(),
+                      ExcMessage("Invalid self-gravity coefficient or field weight count."));
+          for (unsigned int k=0;k<weights.size();++k)
+            {
+              weights[k]=common;
+              for (double &w:weights[k])
+                {
+                  AssertThrow(w>=0 && factors[k]>=0 && std::isfinite(w*factors[k]),
+                              ExcMessage("Expected finite nonnegative self-gravity weights."));
+                  w*=factors[k];
+                }
+            }
         }
         prm.leave_subsection();
       }

@@ -1,5 +1,7 @@
 # SG0 coupled self-gravity forward-operator audit
 
+> Historical results before the [Stage 23 stress correction](../../doc/research/adjoint_ad_design/stage23/README.md). With compression-positive CBF inputs the current RHS starts with (+tau_t, -tau_b) and the corresponding reverse seeds are (+z_s, -z_b). Regenerate synthetic observations before comparing runs.
+
 ## Reference
 
 The audited reference is `self_gravity_hack26` at

@@ -6,9 +6,11 @@
 
 #include "common.h"
 
+#include <aspect/adjoint/objective/observation_graph.h>
 #include <aspect/postprocess/self_gravitating_geoid_operator.h>
 #include <aspect/utilities.h>
 
+#include <chrono>
 #include <cmath>
 #include <sstream>
 
@@ -108,8 +110,8 @@ TEST_CASE("Self-gravitating geoid 4x4 residual and real components")
           }
         };
         const std::array<double, 4> rhs = {{
-            -value(in.surface_reduced_stress),
-            value(in.cmb_reduced_stress),
+            value(in.surface_reduced_stress),
+            -value(in.cmb_reduced_stress),
             gamma * value(in.density_moments.at_surface),
             gamma * value(in.density_moments.at_cmb)
           }
@@ -410,8 +412,8 @@ TEST_CASE("Self-gravitating geoid spectral transpose identity")
             rhs += value(transpose.rhs_seeds.cmb_density_moment)
                    * value(perturbation.density_moments.at_cmb);
             REQUIRE(std::abs(lhs - rhs) < 1e-10 * std::max({1.0, std::abs(lhs), std::abs(rhs)}));
-            REQUIRE(value(transpose.rhs_seeds.surface_reduced_stress) == Approx(-z[0]));
-            REQUIRE(value(transpose.rhs_seeds.cmb_reduced_stress) == Approx(z[1]));
+            REQUIRE(value(transpose.rhs_seeds.surface_reduced_stress) == Approx(z[0]));
+            REQUIRE(value(transpose.rhs_seeds.cmb_reduced_stress) == Approx(-z[1]));
             REQUIRE(value(transpose.rhs_seeds.surface_density_moment) == Approx(gamma * z[2]));
             REQUIRE(value(transpose.rhs_seeds.cmb_density_moment) == Approx(gamma * z[3]));
           }
@@ -574,4 +576,299 @@ TEST_CASE("Self-gravitating geoid matrix-density superposition")
                                                              in, forward, operator_.apply_transpose(in, combined_seed));
   REQUIRE(combined.top_boundary_density == Approx(top.top_boundary_density + bottom.top_boundary_density));
   REQUIRE(combined.bottom_boundary_density == Approx(top.bottom_boundary_density + bottom.bottom_boundary_density));
+}
+
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+TEST_CASE("Self-gravitating geoid Sacado implicit pullback", "[self-gravity-ad]")
+{
+  using namespace aspect::Postprocess;
+  using Input = SelfGravitatingGeoidOperatorInputs;
+  using Output = SelfGravitatingGeoidCoefficients;
+  const SelfGravitatingGeoidOperator op;
+  auto in = inputs();
+  in.density_above = 1000.;
+  const auto x = op.apply(in);
+  const std::array<SphericalHarmonicCoefficients Output::*,4> outputs =
+  {{&Output::surface_topography, &Output::cmb_topography, &Output::surface_geoid, &Output::cmb_geoid}};
+  const auto coefficient = [](auto &v, const unsigned int k, const unsigned int i,
+                              const bool sine) -> decltype(auto)
+  {
+    auto &c = k==0 ? v.surface_reduced_stress : k==1 ? v.cmb_reduced_stress :
+              k==2 ? v.density_moments.at_surface : v.density_moments.at_cmb;
+    return sine ? c.sine(i) : c.cosine(i);
+  };
+  const auto size = x.surface_geoid.size();
+  double max_hand = 0., max_rhs = 0., max_scalar = 0.;
+  unsigned int hand_count = 0, fd_count = 0;
+  // Four independent output fields and one mixed seed. Include every stored
+  // sine and cosine slot, even the algebraically redundant sine at m=0.
+  for (unsigned int test=0; test<5; ++test)
+    {
+      Output q = x;
+      for (unsigned int k=0; k<4; ++k)
+        for (unsigned int i=0; i<size; ++i)
+          {
+            const double w = (test==4 || test==k) ? (k+1.)*(i+1.)/17. : 0.;
+            (q.*outputs[k]).cosine(i) = w;
+            (q.*outputs[k]).sine(i) = -0.61*w;
+          }
+      const auto ad = op.sacado_pullback(in,x,q);
+      const auto z = op.apply_transpose(in,q);
+      const auto hand = op.matrix_density_sensitivity(in,x,z);
+      const auto compare = [&](const double a, const double b, double &maximum, const double tolerance)
+      {
+        const double error = std::abs(a-b)/std::max({std::abs(a),std::abs(b),1.e-30});
+        maximum = std::max(maximum,error);
+        CAPTURE(test,a,b,error);
+        REQUIRE(error<tolerance);
+      };
+      const auto analytic = [&](const double a, const double b)
+      {
+        ++hand_count;
+        compare(a,b,max_hand,1.e-11);
+      };
+      analytic(ad.top_boundary_density,hand.top_boundary_density);
+      analytic(ad.bottom_boundary_density,hand.bottom_boundary_density);
+      // Difference outputs before pairing with q to reduce cancellation.
+      const auto fd = [&](const auto &access, const double h)
+      {
+        auto plus = in, minus = in;
+        access(plus) += h;
+        access(minus) -= h;
+        const auto a = op.apply(plus);
+        const auto b = op.apply(minus);
+        double sum = 0.;
+        for (const auto field : outputs)
+          for (unsigned int i=0; i<size; ++i)
+            sum += (q.*field).cosine(i)*((a.*field).cosine(i)-(b.*field).cosine(i))
+                   +(q.*field).sine(i)*((a.*field).sine(i)-(b.*field).sine(i));
+        ++fd_count;
+        return sum/(2.*h);
+      };
+      for (const auto parameter : {&Input::outer_radius, &Input::inner_radius, &Input::surface_gravity,
+                                   &Input::top_boundary_density, &Input::bottom_boundary_density,
+                                   &Input::density_above, &Input::density_below})
+        {
+          const auto access = [parameter](Input &v) -> double & { return v.*parameter; };
+          // Eliminating h_s leaves Delta_rho_s*h_s = rho_s*N_s + tau_s/g.
+          // Only h_s depends on density_above at fixed spectral inputs.
+          if (parameter==&Input::density_above && test>=1 && test<=3)
+            {
+              const double difference = fd(access,100.);
+              std::cout << "SG_ZERO test=" << test << " ad=" << ad.*parameter
+                        << " fd=" << difference << std::endl;
+              REQUIRE(std::abs(ad.*parameter)<1.e-12);
+              REQUIRE(std::abs(difference)<1.e-12);
+            }
+          else
+            compare(ad.*parameter,fd(access,1.e-5*(in.*parameter)),max_scalar,1.e-6);
+        }
+      const auto &r = z.rhs_seeds;
+      const std::array<const SphericalHarmonicCoefficients *,4> reference =
+      {{&r.surface_reduced_stress,&r.cmb_reduced_stress,&r.surface_density_moment,&r.cmb_density_moment}};
+      for (unsigned int k=0; k<4; ++k)
+        for (unsigned int i=0; i<size; ++i)
+          for (const bool sine : {false,true})
+            {
+              const auto access = [=](Input &v) -> double &
+              {
+                return coefficient(v,k,i,sine);
+              };
+              const auto read = [=](const SphericalHarmonicCoefficients *c)
+              {
+                return sine ? c->sine(i) : c->cosine(i);
+              };
+              const double result = coefficient(ad,k,i,sine);
+              analytic(result,read(reference[k]));
+              // b is linear at fixed A. Use resolvable perturbations.
+              compare(result,fd(access,k<2 ? 1.e4 : 1.e12),max_rhs,1.e-6);
+            }
+    }
+  std::cout << "SG_AD hand_count=" << hand_count << " fd_count=" << fd_count
+            << " hand=" << max_hand << " rhs_fd=" << max_rhs << " scalar_fd=" << max_scalar << std::endl;
+}
+
+// Timings are opt-in. Exclude the common forward solution and seed generation.
+TEST_CASE("Benchmark self-gravity spectral pullback", "[.sg-timing]")
+{
+  using namespace aspect::Postprocess;
+  const SelfGravitatingGeoidOperator op;
+  for (const unsigned int last : {3u,16u,64u})
+    {
+      auto in = inputs();
+      for (auto *c : {&in.surface_reduced_stress, &in.cmb_reduced_stress,
+                      &in.density_moments.at_surface, &in.density_moments.at_cmb})
+        c->reinit(2,last);
+      const auto count = in.surface_reduced_stress.size();
+      for (unsigned int i=0; i<count; ++i)
+        {
+          const double t = 1.+(i%7)*0.1;
+          in.surface_reduced_stress.cosine(i) = 1.e5*t;
+          in.cmb_reduced_stress.sine(i) = -2.e5*t;
+          in.density_moments.at_surface.sine(i) = 3.e14*t;
+          in.density_moments.at_cmb.cosine(i) = -4.e14*t;
+        }
+      const auto x = op.apply(in);
+      const auto q = x; // J = 1/2 ||x||^2
+      const auto hand = [&]()
+      {
+        const auto z = op.apply_transpose(in,q);
+        return op.matrix_density_sensitivity(in,x,z).top_boundary_density;
+      };
+      const auto automatic = [&]()
+      {
+        return op.sacado_pullback(in,x,q).top_boundary_density;
+      };
+      REQUIRE(automatic()==Approx(hand()));
+      const unsigned int repeats = 30000/count;
+      volatile double sink = 0.;
+      const auto measure = [&](const auto &run)
+      {
+        const auto start = std::chrono::steady_clock::now();
+        for (unsigned int r=0; r<repeats; ++r)
+          sink = run();
+        return std::chrono::duration<double,std::micro>(std::chrono::steady_clock::now()-start).count()/repeats;
+      };
+      std::array<double,9> a,b;
+      for (unsigned int round=0; round<a.size(); ++round)
+        {
+          if (round%2==0) a[round] = measure(hand);
+          b[round] = measure(automatic);
+          if (round%2==1) a[round] = measure(hand);
+        }
+      std::sort(a.begin(),a.end());
+      std::sort(b.begin(),b.end());
+      REQUIRE(std::isfinite(sink));
+      std::cout << "SG_TIMING degree=" << last << " real_slots=" << 2*count
+                << " repeats=" << repeats << " analytic_us=" << a[4]
+                << " ad_us=" << b[4] << " ratio=" << b[4]/a[4] << std::endl;
+    }
+}
+#endif
+
+TEST_CASE("Observation graph accumulates shared seeds before a single pullback", "[observation-graph]")
+{
+  using Graph = aspect::Adjoint::Objective::ObservationGraph<std::vector<double>>;
+  Graph graph;
+  std::vector<double> gradient;
+  unsigned int calls = 0;
+  const auto collect = [](double, double seed, auto &out) { out.push_back(seed); };
+  const auto x = graph.input(2.,collect);
+  const auto y = graph.input(3.,collect);
+  graph.input(9.,collect); // Not reachable from this loss.
+  const auto square = graph.map(x,[](double a) { return a*a; },
+                                [&calls](double a,double,double q)
+  {
+    ++calls;
+    return 2.*a*q;
+  });
+  const auto cube = graph.map(square,[](double a) { return a*a*a; },
+                              [](double a,double,double q) { return 3.*a*a*q; });
+  const auto product = graph.combine(x,y,[](double a,double b) { return a*b; },
+                                     [](double a,double b,double,double q)
+  {
+    return std::make_pair(q*b,q*a);
+  });
+  // J = xy + x^6 + 2 x^2. The same parent occurs twice in one sum and
+  // once through a different path. Leaf order must remain x, y.
+  const auto loss = graph.sum(product,graph.sum(cube,graph.sum(square,square)));
+  REQUIRE(loss.value()==78.);
+  graph.reverse(loss,gradient);
+  REQUIRE(calls==1);
+  REQUIRE(gradient.size()==2);
+  REQUIRE(gradient[0]==203.);
+  REQUIRE(gradient[1]==2.);
+  REQUIRE_THROWS_AS(graph.reverse(loss,gradient),std::logic_error);
+  Graph other;
+  REQUIRE_THROWS_AS(other.reverse(loss,gradient),std::logic_error);
+}
+
+TEST_CASE("Self-gravitating geoid with potential feedback disabled", "[sg-feedback]")
+{
+  using namespace aspect::Postprocess;
+  auto in = inputs();
+  in.density_above = 1000.;
+  const SelfGravitatingGeoidOperator op;
+  const auto coupled = op.apply(in);
+  in.include_potential_feedback = false;
+  const auto x = op.apply(in);
+  const double top = in.top_boundary_density - in.density_above;
+  const double bottom = in.density_below - in.bottom_boundary_density;
+  for (unsigned int i=0; i<x.surface_geoid.size(); ++i)
+    for (const bool sine : {false,true})
+      {
+        const auto read = [i,sine](const SphericalHarmonicCoefficients &c)
+        {
+          return sine ? c.sine(i) : c.cosine(i);
+        };
+        REQUIRE(read(x.surface_topography)==Approx(read(in.surface_reduced_stress)/(top*in.surface_gravity)));
+        REQUIRE(read(x.cmb_topography)==Approx(-read(in.cmb_reduced_stress)/(bottom*in.surface_gravity)));
+        REQUIRE(read(coupled.surface_topography)-read(x.surface_topography)
+                ==Approx(in.top_boundary_density/top*read(coupled.surface_geoid)));
+        REQUIRE(read(coupled.cmb_topography)-read(x.cmb_topography)==Approx(read(coupled.cmb_geoid)));
+      }
+
+  // With feedback off, (density contrast)*h is independent of the
+  // boundary densities. Only the two height fields contribute to dJ/d rho.
+  const auto z = op.apply_transpose(in,x);
+  const auto hand = op.matrix_density_sensitivity(in,x,z);
+  const auto norm_square = [](const SphericalHarmonicCoefficients &c)
+  {
+    double sum = 0.;
+    for (unsigned int i=0; i<c.size(); ++i)
+      sum += c.cosine(i)*c.cosine(i)+c.sine(i)*c.sine(i);
+    return sum;
+  };
+  REQUIRE(hand.top_boundary_density==Approx(-norm_square(x.surface_topography)/top).margin(1.e-9));
+  REQUIRE(hand.bottom_boundary_density==Approx(norm_square(x.cmb_topography)/bottom).margin(1.e-9));
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+  const auto dual = op.sacado_pullback(in,x,x);
+  REQUIRE(dual.top_boundary_density==Approx(hand.top_boundary_density).margin(1.e-9));
+  REQUIRE(dual.bottom_boundary_density==Approx(hand.bottom_boundary_density).margin(1.e-9));
+#endif
+}
+
+TEST_CASE("Self-gravitating geoid single harmonic compressive loads")
+{
+  using namespace aspect;
+  using namespace aspect::Postprocess;
+  auto in = inputs();
+  in.density_moments = {coefficients(), coefficients()};
+  const double g = in.surface_gravity;
+  const double R = in.outer_radius, r = in.inner_radius;
+  const double dt = in.top_boundary_density - in.density_above;
+  const double db = in.density_below - in.bottom_boundary_density;
+  for (const unsigned int l : {2u, 3u})
+    for (const bool surface : {true, false})
+      for (const bool feedback : {true, false})
+        {
+          in.include_potential_feedback = feedback;
+          in.surface_reduced_stress = in.cmb_reduced_stress = coefficients();
+          const auto i = in.surface_reduced_stress.coefficient_index(l, l-1);
+          const auto component = [i,l](auto &field) -> decltype(auto)
+          {
+            return l == 2 ? field.cosine(i) : field.sine(i);
+          };
+          const double load = 1.e5;
+          component(surface ? in.surface_reduced_stress : in.cmb_reduced_stress) = load;
+          const auto x = SelfGravitatingGeoidOperator().apply(in);
+
+          // Pressure lifts the surface and depresses the CMB. For vacuum
+          // above the surface the feedback adds N to each unloaded height.
+          const double ht0 = surface ? load/(dt*g) : 0.;
+          const double hb0 = surface ? 0. : -load/(db*g);
+          const double gamma = 4.*numbers::PI*constants::big_g/((2*l+1)*g);
+          const double a = gamma*R*dt, b = gamma*r*db*std::pow(r/R,l+1);
+          const double c = gamma*R*dt*std::pow(r/R,l), d = gamma*r*db;
+          const double det = (1.-a)*(1.-d)-b*c;
+          const double ht = feedback ? ((1.-d)*ht0+b*hb0)/det : ht0;
+          const double hb = feedback ? (c*ht0+(1.-a)*hb0)/det : hb0;
+          REQUIRE(component(x.surface_topography) == Approx(ht).margin(1.e-12));
+          REQUIRE(component(x.cmb_topography) == Approx(hb).margin(1.e-12));
+          REQUIRE(component(x.surface_geoid) == Approx(a*ht+b*hb));
+          REQUIRE(component(x.cmb_geoid) == Approx(c*ht+d*hb));
+          const auto top = scale_surface_topography_geoid_harmonics(x.surface_topography,R,g,dt);
+          const auto bottom = scale_cmb_topography_geoid_harmonics(x.cmb_topography,R,r,g,db);
+          REQUIRE(component(x.surface_geoid) == Approx(component(top)+component(bottom)));
+        }
 }

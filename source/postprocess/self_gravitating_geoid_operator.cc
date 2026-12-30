@@ -16,6 +16,10 @@
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/fe/fe_values.h>
 
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+#  include <deal.II/differentiation/ad.h>
+#  include <Sacado_Fad_SFad.hpp>
+#endif
 #include <cmath>
 #include <limits>
 
@@ -63,6 +67,70 @@ namespace aspect
       {
         coefficients.reinit(minimum_degree, maximum_degree);
       }
+
+      template <typename Number>
+      struct SpectralParameters
+      {
+        Number outer_radius, inner_radius, surface_gravity;
+        Number top_boundary_density, bottom_boundary_density, density_above, density_below;
+        bool include_potential_feedback;
+      };
+
+      template <typename Number>
+      Number gravity_factor(const Number &gravity, const unsigned int degree)
+      {
+        return 4.0 * numbers::PI * constants::big_g / (gravity * (2.0 * degree + 1.0));
+      }
+
+      template <typename Number>
+      std::array<Number,4>
+      spectral_rhs(const Number &gamma, const Number &surface_stress, const Number &cmb_stress,
+                   const Number &surface_moment, const Number &cmb_moment)
+      {
+        // CBF supplies compression-positive stress. Both heights increase radially outward.
+        return {{surface_stress, -cmb_stress, gamma * surface_moment, gamma * cmb_moment}};
+      }
+
+      template <typename Number>
+      std::array<std::array<Number,4>,4>
+      spectral_matrix(const SpectralParameters<Number> &in, const unsigned int degree)
+      {
+        // For each (l,m) cosine or sine coefficient we solve A_l x_lm=b_lm
+        // with
+        //   x = [h_s, h_c, N_s, N_c]^T,
+        // where h denotes boundary deflection and N the geoid perturbation at
+        // the surface (s) and CMB (c). The first two rows are the linearized
+        // normal-stress conditions. The last two rows evaluate the potential of
+        // both displaced density interfaces at the two observation radii.
+        const Number top_contrast = in.top_boundary_density - in.density_above;
+        const Number bottom_contrast = in.density_below - in.bottom_boundary_density;
+
+        // A degree-l surface density harmonic produces a potential proportional
+        // to 4*pi*G/(g_s*(2l+1)). Radial continuation contributes powers of
+        // r_c/r_s. These factors are independent of m, so one matrix is reused
+        // for every order and for both real-harmonic components of a degree.
+        using std::pow;
+        const Number gamma = gravity_factor(in.surface_gravity, degree);
+        const Number radius_ratio = in.inner_radius / in.outer_radius;
+        // Hold both forcing moments and the potential rows fixed when
+        // isolating the feedback of geoid height on boundary deflection.
+        const double feedback = in.include_potential_feedback ? 1.0 : 0.0;
+        return {{
+            {{top_contrast * in.surface_gravity, 0.0, -feedback * in.top_boundary_density * in.surface_gravity, 0.0}},
+            {{0.0, bottom_contrast * in.surface_gravity, 0.0, -feedback * bottom_contrast * in.surface_gravity}},
+            { {
+                -gamma *in.outer_radius * top_contrast,
+                -gamma *in.inner_radius *pow(radius_ratio, degree + 1.0) *bottom_contrast, 1.0, 0.0
+              }
+            },
+            { {
+                -gamma *in.outer_radius *pow(radius_ratio, static_cast<double>(degree)) *top_contrast,
+                -gamma *in.inner_radius * bottom_contrast, 0.0, 1.0
+              }
+            }
+          }
+        };
+      }
     }
 
     std::array<std::array<double, 4>, 4>
@@ -70,38 +138,9 @@ namespace aspect
       const SelfGravitatingGeoidOperatorInputs &in,
       const unsigned int degree)
     {
-      // For each (l,m) cosine or sine coefficient we solve A_l x_lm=b_lm
-      // with
-      //   x = [h_s, h_c, N_s, N_c]^T,
-      // where h denotes boundary deflection and N the geoid perturbation at
-      // the surface (s) and CMB (c). The first two rows are the linearized
-      // normal-stress conditions. The last two rows evaluate the potential of
-      // both displaced density interfaces at the two observation radii.
-      const double top_contrast = in.top_boundary_density - in.density_above;
-      const double bottom_contrast = in.density_below - in.bottom_boundary_density;
-
-      // A degree-l surface density harmonic produces a potential proportional
-      // to 4*pi*G/(g_s*(2l+1)). Radial continuation contributes powers of
-      // r_c/r_s. These factors are independent of m, so one matrix is reused
-      // for every order and for both real-harmonic components of a degree.
-      const double gamma = 4.0 * numbers::PI * constants::big_g
-                           / (in.surface_gravity * (2.0 * degree + 1.0));
-      const double radius_ratio = in.inner_radius / in.outer_radius;
-      return {{
-          {{top_contrast * in.surface_gravity, 0.0, -in.top_boundary_density * in.surface_gravity, 0.0}},
-          {{0.0, bottom_contrast * in.surface_gravity, 0.0, -bottom_contrast * in.surface_gravity}},
-          { {
-              -gamma *in.outer_radius * top_contrast,
-              -gamma *in.inner_radius *std::pow(radius_ratio, degree + 1) *bottom_contrast, 1.0, 0.0
-            }
-          },
-          { {
-              -gamma *in.outer_radius *std::pow(radius_ratio, degree) *top_contrast,
-              -gamma *in.inner_radius * bottom_contrast, 0.0, 1.0
-            }
-          }
-        }
-      };
+      return spectral_matrix<double>({in.outer_radius, in.inner_radius, in.surface_gravity,
+                                      in.top_boundary_density, in.bottom_boundary_density,
+                                      in.density_above, in.density_below, in.include_potential_feedback}, degree);
     }
 
 
@@ -121,11 +160,12 @@ namespace aspect
       const double gamma = 4.0 * numbers::PI * constants::big_g
                            / (in.surface_gravity * (2.0 * degree + 1.0));
       const double radius_ratio = in.inner_radius / in.outer_radius;
+      const double feedback = in.include_potential_feedback ? 1.0 : 0.0;
       if (parameter == SelfGravitatingMatrixDensityParameter::top_boundary_density)
         // d Delta_rho_t / d rho_bar_t = +1, while rho_bar_t also appears
         // explicitly in A(0,2).
         return {{
-            {{in.surface_gravity, 0.0, -in.surface_gravity, 0.0}},
+            {{in.surface_gravity, 0.0, -feedback * in.surface_gravity, 0.0}},
             {{0.0, 0.0, 0.0, 0.0}},
             {{-gamma * in.outer_radius, 0.0, 0.0, 0.0}},
             {{-gamma *in.outer_radius *std::pow(radius_ratio, degree), 0.0, 0.0, 0.0}}
@@ -134,7 +174,7 @@ namespace aspect
       // Delta_rho_b = rho_below-rho_bar_b, so its derivative is -1.
       return {{
           {{0.0, 0.0, 0.0, 0.0}},
-          {{0.0, -in.surface_gravity, 0.0, in.surface_gravity}},
+          {{0.0, -in.surface_gravity, 0.0, feedback * in.surface_gravity}},
           {{0.0, gamma *in.inner_radius *std::pow(radius_ratio, degree + 1), 0.0, 0.0}},
           {{0.0, gamma * in.inner_radius, 0.0, 0.0}}
         }
@@ -211,8 +251,7 @@ namespace aspect
           // and invert A_l once, then apply it to every m and to the cosine and
           // sine systems. No MPI communication is needed in this spectral
           // solve because its input coefficients have already been reduced.
-          const double gamma = 4.0 * numbers::PI * constants::big_g
-                               / (in.surface_gravity * (2.0 * degree + 1.0));
+          const double gamma = gravity_factor(in.surface_gravity, degree);
           const std::array<std::array<double, 4>, 4> matrix = matrix_for_degree(in, degree);
           const auto inverse_matrix = inverse(matrix); // One factorization/inverse per degree.
           for (unsigned int order = 0; order <= degree; ++order)
@@ -227,11 +266,10 @@ namespace aspect
                 {
                   return sine ? c.sine(index) : c.cosine(index);
                 };
-                const std::array<double, 4> rhs = {{
-                    -component(in.surface_reduced_stress), component(in.cmb_reduced_stress),
-                    gamma * component(in.density_moments.at_surface), gamma * component(in.density_moments.at_cmb)
-                  }
-                };
+                const auto rhs = spectral_rhs(gamma, component(in.surface_reduced_stress),
+                                              component(in.cmb_reduced_stress),
+                                              component(in.density_moments.at_surface),
+                                              component(in.density_moments.at_cmb));
 
                 // Compute x=A_l^{-1}b. The explicit residual is retained as a
                 // scale-independent health metric; it catches singular or
@@ -277,6 +315,15 @@ namespace aspect
     SelfGravitatingGeoidOperator::apply_transpose(
       const SelfGravitatingGeoidOperatorInputs &in,
       const SelfGravitatingGeoidCoefficients &solution_seed) const
+    {
+      return solve_transpose(in, solution_seed, true);
+    }
+
+    SelfGravitatingGeoidTransposeCoefficients
+    SelfGravitatingGeoidOperator::solve_transpose(
+      const SelfGravitatingGeoidOperatorInputs &in,
+      const SelfGravitatingGeoidCoefficients &solution_seed,
+      const bool hand_rhs) const
     {
       const unsigned int min_degree = in.density_moments.at_surface.minimum_degree();
       const unsigned int max_degree = in.density_moments.at_surface.maximum_degree();
@@ -373,10 +420,12 @@ namespace aspect
                 store(out.surface_geoid, z[2]);
                 store(out.cmb_geoid, z[3]);
 
+                if (!hand_rhs)
+                  continue;
                 // Reverse the exact forward RHS construction
-                // b=[-tau_s, tau_c, gamma*M_s, gamma*M_c]^T.
-                store(out.rhs_seeds.surface_reduced_stress, -z[0]);
-                store(out.rhs_seeds.cmb_reduced_stress, z[1]);
+                // b=[tau_s, -tau_c, gamma*M_s, gamma*M_c]^T.
+                store(out.rhs_seeds.surface_reduced_stress, z[0]);
+                store(out.rhs_seeds.cmb_reduced_stress, -z[1]);
                 store(out.rhs_seeds.surface_density_moment, gamma * z[2]);
                 store(out.rhs_seeds.cmb_density_moment, gamma * z[3]);
               }
@@ -386,6 +435,93 @@ namespace aspect
     }
 
 
+
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+    SelfGravitatingGeoidOperatorInputs
+    SelfGravitatingGeoidOperator::sacado_pullback(
+      const SelfGravitatingGeoidOperatorInputs &in,
+      const SelfGravitatingGeoidCoefficients &x,
+      const SelfGravitatingGeoidCoefficients &solution_seed) const
+    {
+      auto z = solve_transpose(in, solution_seed, false);
+      const unsigned int first = in.surface_reduced_stress.minimum_degree();
+      const unsigned int last = in.surface_reduced_stress.maximum_degree();
+      for (const auto *field : {&x.surface_topography, &x.cmb_topography, &x.surface_geoid, &x.cmb_geoid})
+        check_layout(*field, first, last, "forward solution");
+
+      // Seven shared parameters and four independent inputs per real mode.
+      // Reuse the local directions across modes, keeping memory independent
+      // of the number of global differentiation directions.
+      constexpr int n = 11;
+      using AD = Sacado::Fad::SFad<double,n>;
+      const SpectralParameters<AD> parameters =
+      {
+        AD(n,0,in.outer_radius), AD(n,1,in.inner_radius), AD(n,2,in.surface_gravity),
+        AD(n,3,in.top_boundary_density), AD(n,4,in.bottom_boundary_density),
+        AD(n,5,in.density_above), AD(n,6,in.density_below), in.include_potential_feedback
+      };
+      SelfGravitatingGeoidOperatorInputs dual{};
+      // The solve allocated coefficient storage but skipped the hand RHS map.
+      dual.surface_reduced_stress = std::move(z.rhs_seeds.surface_reduced_stress);
+      dual.cmb_reduced_stress = std::move(z.rhs_seeds.cmb_reduced_stress);
+      dual.density_moments.at_surface = std::move(z.rhs_seeds.surface_density_moment);
+      dual.density_moments.at_cmb = std::move(z.rhs_seeds.cmb_density_moment);
+
+      for (unsigned int degree = first; degree <= last; ++degree)
+        {
+          const auto matrix = spectral_matrix(parameters, degree);
+          const AD gamma = gravity_factor(parameters.surface_gravity, degree);
+          for (unsigned int order = 0; order <= degree; ++order)
+            {
+              const auto i = in.surface_reduced_stress.coefficient_index(degree, order);
+              for (const bool sine : {false,true})
+                {
+                  const auto read = [i,sine](const SphericalHarmonicCoefficients &c)
+                  {
+                    return sine ? c.sine(i) : c.cosine(i);
+                  };
+                  const auto write = [i,sine](SphericalHarmonicCoefficients &c, const double v)
+                  {
+                    if (sine) c.sine(i) = v;
+                    else c.cosine(i) = v;
+                  };
+                  const auto rhs = spectral_rhs(gamma, AD(n,7,read(in.surface_reduced_stress)),
+                                                AD(n,8,read(in.cmb_reduced_stress)),
+                                                AD(n,9,read(in.density_moments.at_surface)),
+                                                AD(n,10,read(in.density_moments.at_cmb)));
+                  const auto values = [&read](const auto &fields)
+                  {
+                    return std::array<double,4>{{read(fields.surface_topography), read(fields.cmb_topography),
+                                                 read(fields.surface_geoid), read(fields.cmb_geoid)}};
+                  };
+                  const auto primal = values(x);
+                  const auto adjoint = values(z);
+                  // Freeze x and z. Only b and A are active in z^T (b - A x).
+                  AD contraction = 0.;
+                  for (unsigned int row = 0; row < 4; ++row)
+                    {
+                      AD residual = rhs[row];
+                      for (unsigned int col = 0; col < 4; ++col)
+                        residual -= matrix[row][col] * primal[col];
+                      contraction += adjoint[row] * residual;
+                    }
+                  dual.outer_radius += contraction.dx(0);
+                  dual.inner_radius += contraction.dx(1);
+                  dual.surface_gravity += contraction.dx(2);
+                  dual.top_boundary_density += contraction.dx(3);
+                  dual.bottom_boundary_density += contraction.dx(4);
+                  dual.density_above += contraction.dx(5);
+                  dual.density_below += contraction.dx(6);
+                  write(dual.surface_reduced_stress, contraction.dx(7));
+                  write(dual.cmb_reduced_stress, contraction.dx(8));
+                  write(dual.density_moments.at_surface, contraction.dx(9));
+                  write(dual.density_moments.at_cmb, contraction.dx(10));
+                }
+            }
+        }
+      return dual;
+    }
+#endif
 
     SelfGravitatingMatrixDensitySensitivity
     SelfGravitatingGeoidOperator::matrix_density_sensitivity(
