@@ -1,0 +1,90 @@
+# Low-degree EGM08 inversion with a Steinberger-style approximate thermal
+# reference state. Density remains the established direct Vs-to-density map;
+# the adiabatic profile affects only the temperature used in the lateral
+# Arrhenius viscosity factor.
+include /scratch/usr/bbkhangq/runs/aspect-radial-viscosity-inversion/egm08-l2-20-refinement5-timing/original.prm
+
+set Additional shared libraries = @PLUGIN@
+set Output directory = @RUN_DIRECTORY@/output
+
+subsection Initial composition model
+  subsection Ascii data model
+    set Data directory = /home/bbkhangq/softwares/aspect_radial_viscosity_inversion/cookbooks/radial_viscosity_inversion/input_data/
+  end
+end
+
+subsection Material model
+  set Material averaging = harmonic average
+  subsection Tomography radial viscosity
+    set Layer boundary depths = 100e3, 400e3, 520e3, 660e3
+    set Layer log10 reference viscosities = 21, 21, 21, 21, 21
+    set Use tomographic viscosity anomalies = true
+    set Maximum tomographic viscosity contrast = 1e2
+    set Minimum viscosity = 1e17
+    set Maximum viscosity = 1e24
+    set Clamp scaling profiles at endpoints = true
+  end
+end
+
+subsection Mesh refinement
+  set Initial adaptive refinement = 0
+  set Initial global refinement = 5
+end
+
+# A simple reference geotherm, supplied through ASPECT's built-in function
+# adiabatic-conditions model. The interior is T=1613 exp(alpha*g*depth/Cp)
+# with alpha=3e-5 K^-1, g=10 m/s^2 and Cp=1250 J/(kg K). Linear 100 km and
+# 200 km top/bottom thermal boundary layers connect it to 285 K and 3500 K.
+subsection Adiabatic conditions model
+  set Model name = function
+  subsection Function
+    set Variable names = depth
+    set Function expression = if(depth < 100e3, 285 + depth / 100e3 * (1613 * exp(2.4e-7 * 100e3) - 285), if(depth > 2690e3, 1613 * exp(2.4e-7 * 2690e3) + (depth - 2690e3) / 200e3 * (3500 - 1613 * exp(2.4e-7 * 2690e3)), 1613 * exp(2.4e-7 * depth))); 3300 * 10 * depth; 3300
+  end
+end
+
+subsection Boundary temperature model
+  set List of model names = spherical constant
+  set Fixed temperature boundary indicators = inner, outer
+  subsection Spherical constant
+    set Inner temperature = 3500
+    set Outer temperature = 285
+  end
+end
+
+subsection Material model
+  subsection Tomography radial viscosity
+    set Use adiabatic reference temperature = true
+  end
+end
+
+subsection Adjoint
+  set Solve mode = layered viscosity optimize
+  subsection Self-gravitating geoid
+    set Minimum spherical harmonic degree = 2
+    set Maximum spherical harmonic degree = 4
+    set Observed surface geoid cosine coefficients = -1.2025119091e+02, -3.0039803167e-01, 5.6471703465e+01, 2.1870356458e+01, -4.5628929162e+01, 2.0840638035e+01, -1.7417193487e+01, -5.5846697133e+00, 1.2070141418e+01, 7.9960922203e+00, -2.2711429505e+01, -3.2998029186e+00
+    set Observed surface geoid sine coefficients = 0.0000000000e+00, -7.9241532298e-03, -3.3018195203e+01, 0.0000000000e+00, -5.8208273723e+00, -1.4653899456e+01, -3.3337282521e+01, 0.0000000000e+00, 1.1025278058e+01, 1.5565099507e+01, 4.5299335733e+00, 7.3201484934e+00
+    set Field normalization scales = 1, 1, 32.0176614294836, 1
+    set Field weights = 0, 0, 1, 0
+    set Output forward coefficient components = true
+  end
+
+  subsection Layered viscosity optimization
+    set Optimization algorithm = L-BFGS
+    set L-BFGS history size = 3
+    set Maximum iterations = 8
+    set Initial step length = 1.0
+    set Backtracking factor = 0.5
+    set Armijo constant = 1e-4
+    set Maximum backtracking steps = 6
+    set Lower log10 viscosity bound = 17
+    set Upper log10 viscosity bound = 24
+    set Optimization state file = @STATE_FILE@
+    set Resume optimization state = false
+  end
+end
+
+subsection Postprocess
+  set List of postprocessors = dynamic topography, boundary densities, adjoint kernels
+end

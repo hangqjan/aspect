@@ -1,0 +1,50 @@
+# Real EGM08 l=2..20 continuation from the accepted r=5 one-step state.
+# The frozen include carries the vetted observed coefficients and RMS scaling;
+# this overlay fixes the current five-control plugin and continuation controls.
+include /scratch/usr/bbkhangq/runs/aspect-radial-viscosity-inversion/egm08-l2-20-refinement5-timing/original.prm
+
+set Additional shared libraries = /scratch/usr/bbkhangq/builds/aspect_hang_steinberger_plugin/libtomography_radial_viscosity.release.so
+set Output directory = @RUN_DIRECTORY@/output
+
+subsection Initial composition model
+  subsection Ascii data model
+    set Data directory = /home/bbkhangq/softwares/aspect_radial_viscosity_inversion/cookbooks/radial_viscosity_inversion/input_data/
+  end
+end
+
+subsection Material model
+  set Material averaging = harmonic average
+  subsection Tomography radial viscosity
+    set Layer boundary depths = 100e3, 400e3, 520e3, 660e3
+    # Accepted q after r5 step 1 (job 9747947).
+    set Layer log10 reference viscosities = 20.999340029139372, 20.996845274570639, 20.997512417542687, 20.997209209743069, 22.008696871229834
+    set Use tomographic viscosity anomalies = true
+    set Maximum tomographic viscosity contrast = 1e2
+    set Minimum viscosity = 1e18
+    set Maximum viscosity = 1e24
+    set Clamp scaling profiles at endpoints = true
+  end
+end
+
+subsection Mesh refinement
+  set Initial adaptive refinement = 0
+  set Initial global refinement = 5
+end
+
+subsection Adjoint
+  set Solve mode = layered viscosity optimize
+  subsection Layered viscosity optimization
+    # Four additional accepted updates after the one-step acceptance run.
+    set Maximum iterations = 4
+    set Initial step length = 0.02
+    set Backtracking factor = 0.5
+    set Armijo constant = 1e-4
+    set Maximum backtracking steps = 4
+    set Lower log10 viscosity bound = 18
+    set Upper log10 viscosity bound = 24
+  end
+end
+
+subsection Postprocess
+  set List of postprocessors = dynamic topography, boundary densities, adjoint kernels
+end

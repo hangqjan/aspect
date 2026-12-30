@@ -17,7 +17,7 @@ These checks are currently implemented in
 
 | Feature | Current status | Why it is unsafe for v1 | Current handling |
 | --- | --- | --- | --- |
-| Nonlinear solver schemes other than `single Advection, single Stokes, adjoint temperature` | Rejected | The reverse sweep assumes exactly one accepted temperature solve and one accepted Stokes solve per timestep, followed by a terminal reverse sweep. Iterated Picard/Newton schemes introduce multiple linearization states and additional residual derivatives. | `AssertThrow` |
+| Nonlinear solver schemes other than `single Advection, single Stokes, adjoint temperature` or `single Advection, iterated Stokes, adjoint temperature` | Rejected | The reverse sweep supports one accepted temperature solve per timestep and either one Stokes solve or Picard iterations whose viscosity is independent of pressure and strain rate. Newton, defect-correction, iterated-advection, and general nonlinear-Stokes schemes introduce extra residual derivatives. | `AssertThrow` |
 | Non-chemical, particle, VOF, entropy, or discontinuous compositional fields | Rejected | These fields use update rules, transfers, or face fluxes that are not represented by the current transpose operators. | `AssertThrow` |
 | Operator splitting | Rejected | Splitting reactions modify solution/history outside the main advection solve. Those updates require their own transpose operators. | `AssertThrow` |
 | SUPG stabilization | Rejected | SUPG contributes matrix terms, history terms, velocity-dependent residual terms, and stabilization-parameter derivatives. The current v1 only implements the Galerkin velocity transpose path. | `AssertThrow`; use entropy viscosity |
@@ -309,7 +309,9 @@ tolerance, not an authorization for different topology or rank layout.
 For now, the time-dependent temperature adjoint should be treated as valid only
 for small, fixed-mesh, continuous-temperature, optional continuous FEM
 chemical-composition, no-melt, Boussinesq/simple-material models using
-`single Advection, single Stokes, adjoint temperature`.
+`single Advection, single Stokes, adjoint temperature` or `single Advection,
+iterated Stokes, adjoint temperature`. The latter remains restricted to
+viscosity independent of pressure and strain rate.
 
 Everything outside that envelope should either be explicitly rejected at runtime
 or implemented with a matching transpose operator and a dot-product/Taylor test.

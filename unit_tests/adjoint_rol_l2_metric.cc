@@ -77,4 +77,31 @@ namespace adjoint_rol_l2_metric_tests
     const auto &l2_clone = dynamic_cast<const ROLReducedL2Vector &>(*clone);
     REQUIRE(l2_clone.mass_matrix() == mass);
   }
+
+
+
+  TEST_CASE("reduced ROL control vector supports a volume-normalized RMS metric")
+  {
+    using aspect::Adjoint::ROLReducedL2Vector;
+    constexpr double metric_scale = 0.125;
+    const auto owned = owned_index_set();
+    const auto mass = diagonal_mass(owned);
+    ROLReducedL2Vector u(owned, MPI_COMM_WORLD, mass, metric_scale);
+    ROLReducedL2Vector v(owned, MPI_COMM_WORLD, mass, metric_scale);
+    assign(u, 1.0);
+    assign(v, -0.5);
+
+    double unscaled_dot = 0.0;
+    for (const auto index : owned)
+      unscaled_dot += (1.0 + static_cast<double>(index))
+                      * (1.0 + index) * (-0.5 + index);
+    unscaled_dot = dealii::Utilities::MPI::sum(unscaled_dot, MPI_COMM_WORLD);
+
+    REQUIRE(u.dot(v) == Approx(metric_scale * unscaled_dot).margin(1e-12));
+    REQUIRE(u.metric_scale() == metric_scale);
+
+    auto clone = u.clone();
+    const auto &l2_clone = dynamic_cast<const ROLReducedL2Vector &>(*clone);
+    REQUIRE(l2_clone.metric_scale() == metric_scale);
+  }
 }

@@ -39,6 +39,8 @@
 #include <deal.II/base/table_handler.h>
 #include <deal.II/base/utilities.h>
 #include <deal.II/fe/fe_values.h>
+#include <deal.II/numerics/data_out.h>
+#include <deal.II/numerics/data_postprocessor.h>
 
 #include <algorithm>
 #include <cmath>
@@ -79,6 +81,19 @@ namespace aspect
                                                              this->introspection().index_sets.system_partitioning[temperature_block],
                                                              this->get_mpi_communicator());
       *initial_temperature_optimization.fixed_temperature = simulator->solution.block(temperature_block);
+      if (initial_temperature_optimization.density_field_enabled())
+        {
+          AssertThrow(this->introspection().compositional_name_exists("density_correction"),
+                      ExcMessage("Density-field optimization requires a compositional field named "
+                                 "density_correction."));
+          const unsigned int field = this->introspection().compositional_index_for_name("density_correction");
+          const unsigned int block = this->introspection().block_indices.compositional_fields[field];
+          initial_temperature_optimization.fixed_density_correction =
+            std::make_unique<LinearAlgebra::Vector>(
+              this->introspection().index_sets.system_partitioning[block],
+              this->get_mpi_communicator());
+          *initial_temperature_optimization.fixed_density_correction = simulator->solution.block(block);
+        }
 
       initial_temperature_optimization.canonical_state.solution = simulator->solution;
       initial_temperature_optimization.canonical_state.old_solution = simulator->old_solution;
@@ -136,6 +151,12 @@ namespace aspect
       simulator->nonlinear_iteration = initial_temperature_optimization.canonical_state.nonlinear_iteration;
       simulator->nonlinear_solver_failures = initial_temperature_optimization.canonical_state.nonlinear_solver_failures;
       simulator->linear_solver_failures = initial_temperature_optimization.canonical_state.linear_solver_failures;
+
+      // Boundary-velocity plugins may cache time-indexed data outside the
+      // simulator vectors. Restore that cache only after the canonical model
+      // time is in place, otherwise a subsequent control evaluation can use
+      // velocity files from a previous (later) trajectory.
+      simulator->boundary_velocity_manager.reset_runtime_state_for_new_evaluation();
 
       // Solver objects are runtime state, not canonical baseline state. Force
       // their normal lazy reconstruction after control installation.
@@ -199,6 +220,238 @@ namespace aspect
         }
     }
 
+    template <int dim>
+    void
+    Manager<dim>::ensure_density_field_control_space()
+    {
+      AssertThrow(initial_temperature_optimization.canonical_state.captured
+                  && initial_temperature_optimization.fixed_density_correction != nullptr,
+                  ExcMessage("Density-field control requires a captured baseline."));
+      const unsigned int field = this->introspection().compositional_index_for_name("density_correction");
+      const unsigned int block = this->introspection().block_indices.compositional_fields[field];
+      simulator->compute_current_constraints();
+      if (initial_temperature_optimization.density_control_space == nullptr)
+        {
+          types::global_dof_index block_first_dof = 0;
+          for (unsigned int b = 0; b < block; ++b)
+            block_first_dof += this->introspection().system_dofs_per_block[b];
+          initial_temperature_optimization.density_control_space =
+            std::make_unique<InitialTemperatureControl<dim>>(
+              simulator->dof_handler,
+              this->introspection().component_masks.compositional_fields[field],
+              simulator->current_constraints,
+              this->get_mpi_communicator(), block_first_dof,
+              this->introspection().index_sets.system_partitioning[block],
+              this->introspection().index_sets.system_relevant_partitioning[block]);
+        }
+    }
+
+    template <int dim>
+    const InitialTemperatureControl<dim> &
+    Manager<dim>::get_density_field_control_space()
+    {
+      restore_optimization_initial_state();
+      ensure_density_field_control_space();
+      const QGauss<dim> quadrature(simulator->dof_handler.get_fe().degree + 1);
+      initial_temperature_optimization.density_control_space->assemble_mass_matrix(
+        *simulator->mapping, quadrature);
+      return *initial_temperature_optimization.density_control_space;
+    }
+
+    template <int dim>
+    std::pair<LinearAlgebra::Vector, LinearAlgebra::Vector>
+    Manager<dim>::density_field_control_physical_bounds(const double lower, const double upper)
+    {
+      ensure_density_field_control_space();
+      const auto &space = *initial_temperature_optimization.density_control_space;
+      LinearAlgebra::Vector lower_control(space.locally_owned_control_dofs(), this->get_mpi_communicator());
+      LinearAlgebra::Vector upper_control(lower_control);
+      // The correction baseline is normally zero. The generic constraint map
+      // may contain hanging rows; the free field coefficients are the physical
+      // values at their corresponding unconstrained support points.
+      for (const auto index : lower_control.locally_owned_elements())
+        {
+          lower_control[index] = lower;
+          upper_control[index] = upper;
+        }
+      lower_control.compress(VectorOperation::insert);
+      upper_control.compress(VectorOperation::insert);
+      return {lower_control, upper_control};
+    }
+
+    template <int dim>
+    void
+    Manager<dim>::install_density_field_control(const LinearAlgebra::Vector &control)
+    {
+      ensure_density_field_control_space();
+      const unsigned int field = this->introspection().compositional_index_for_name("density_correction");
+      const unsigned int block = this->introspection().block_indices.compositional_fields[field];
+      LinearAlgebra::Vector physical(this->introspection().index_sets.system_partitioning[block],
+                                     this->get_mpi_communicator());
+      initial_temperature_optimization.density_control_space->inject_physical(
+        control, *initial_temperature_optimization.fixed_density_correction, physical);
+      simulator->solution.block(block) = physical;
+      simulator->old_solution.block(block) = simulator->solution.block(block);
+      simulator->old_old_solution.block(block) = simulator->solution.block(block);
+      simulator->current_linearization_point.block(block) = simulator->solution.block(block);
+      simulator->rebuild_sparsity_and_matrices = true;
+      simulator->rebuild_stokes_matrix = true;
+      simulator->rebuild_stokes_preconditioner = true;
+    }
+
+    template <int dim>
+    void
+    Manager<dim>::density_kernel_to_control_covector(LinearAlgebra::Vector &covector) const
+    {
+      AssertThrow(initial_temperature_optimization.density_control_space != nullptr,
+                  ExcInternalError());
+      const unsigned int field = this->introspection().compositional_index_for_name("density_correction");
+      const unsigned int component = this->introspection().component_indices.compositional_fields[field];
+      const unsigned int block = this->introspection().block_indices.compositional_fields[field];
+      const auto objectives = get_objective_values();
+      AssertThrow(!objectives.empty(), ExcMessage("Density-field inversion requires at least one objective."));
+      LinearAlgebra::Vector raw(this->introspection().index_sets.system_partitioning[block],
+                                this->get_mpi_communicator());
+      raw = 0.0;
+
+      // Prefer exact discrete finite-element covectors for each objective when
+      // populated (preserving quadrature-point, material-averaging, and
+      // boundary-face duality for exact 2nd-order Taylor convergence). Fall
+      // back to cell-averaged kernel projection only for objectives without an
+      // exact covector.
+      bool need_cellwise_fallback = false;
+      Vector<double> density_kernel(this->get_triangulation().n_active_cells());
+      for (const auto &obj : objectives)
+        {
+          if (kernels.has_density_control_covector(obj.first))
+            raw += kernels.density_control_covectors().at(obj.first);
+          else
+            {
+              need_cellwise_fallback = true;
+              for (const auto &entry : kernels.contributions())
+                if (entry.first.objective_name == obj.first
+                    && entry.first.property == PhysicalProperty::density)
+                  density_kernel += entry.second;
+            }
+        }
+
+      if (need_cellwise_fallback)
+        {
+          const QGauss<dim> quadrature(simulator->dof_handler.get_fe().degree + 1);
+          FEValues<dim> fe_values(*simulator->mapping, simulator->dof_handler.get_fe(), quadrature,
+                                  update_values | update_JxW_values);
+          std::vector<types::global_dof_index> dof_indices(simulator->dof_handler.get_fe().dofs_per_cell);
+          std::vector<double> local(dof_indices.size());
+          std::vector<LinearAlgebra::Vector::size_type> raw_indices;
+          std::vector<double> raw_values;
+          types::global_dof_index first = 0;
+          for (unsigned int b = 0; b < block; ++b)
+            first += this->introspection().system_dofs_per_block[b];
+          for (const auto &cell : simulator->dof_handler.active_cell_iterators())
+            if (cell->is_locally_owned())
+              {
+                fe_values.reinit(cell);
+                cell->get_dof_indices(dof_indices);
+                std::fill(local.begin(), local.end(), 0.0);
+                const double sensitivity = density_kernel[cell->active_cell_index()];
+                for (unsigned int q = 0; q < quadrature.size(); ++q)
+                  for (unsigned int i = 0; i < local.size(); ++i)
+                    if (simulator->dof_handler.get_fe().system_to_component_index(i).first == component)
+                      local[i] += sensitivity * fe_values.shape_value(i, q) * fe_values.JxW(q);
+                raw_indices.clear();
+                raw_values.clear();
+                for (unsigned int i = 0; i < local.size(); ++i)
+                  if (local[i] != 0.0)
+                    {
+                      raw_indices.push_back(dof_indices[i] - first);
+                      raw_values.push_back(local[i]);
+                    }
+                raw.add(raw_indices.size(), raw_indices.data(), raw_values.data());
+              }
+          raw.compress(VectorOperation::add);
+        }
+      initial_temperature_optimization.density_control_space->restrict_covector(raw, covector);
+    }
+
+    template <int dim>
+    std::map<std::string, double>
+    Manager<dim>::evaluate_density_field_control(const LinearAlgebra::Vector &control,
+                                                  LinearAlgebra::Vector *l2_gradient)
+    {
+      AssertThrow(initial_temperature_optimization.density_field_enabled(), ExcInternalError());
+      restore_optimization_initial_state();
+      install_density_field_control(control);
+      initial_temperature_optimization.active_density_control =
+        std::make_unique<LinearAlgebra::Vector>(control);
+      solve_instantaneous_stokes();
+      std::map<std::string, double> values = get_objective_values();
+      AssertThrow(!values.empty(), ExcMessage("Density-field inversion requires at least one objective."));
+      const double lambda = initial_temperature_optimization.density_l2_regularization;
+      if (lambda != 0.0)
+        {
+          TimerOutput::Scope reg_timer(this->get_computing_timer(),
+                                       "Adjoint control: regularization");
+          const QGauss<dim> quadrature(simulator->dof_handler.get_fe().degree + 1);
+          initial_temperature_optimization.density_control_space->assemble_mass_matrix(
+            *simulator->mapping, quadrature);
+          if (initial_temperature_optimization.density_h1_length_scale > 0.0)
+            initial_temperature_optimization.density_control_space->assemble_stiffness_matrix(
+              *simulator->mapping, quadrature);
+          LinearAlgebra::Vector mass_control(control);
+          initial_temperature_optimization.density_control_space->apply_h1_regularization_operator(
+            control, initial_temperature_optimization.density_h1_length_scale, mass_control);
+          values.begin()->second += 0.5 * lambda * (control * mass_control);
+        }
+      if (l2_gradient != nullptr)
+        complete_density_field_control_gradient(*l2_gradient);
+      return values;
+    }
+
+    template <int dim>
+    std::map<std::string, double>
+    Manager<dim>::complete_density_field_control_gradient(LinearAlgebra::Vector &l2_gradient)
+    {
+      TimerOutput::Scope ctrl_timer(this->get_computing_timer(),
+                                    "Adjoint control: reduced gradient");
+      ensure_density_field_control_space();
+      LinearAlgebra::Vector covector(
+        initial_temperature_optimization.density_control_space->locally_owned_control_dofs(),
+        this->get_mpi_communicator());
+      density_kernel_to_control_covector(covector);
+      const QGauss<dim> quadrature(simulator->dof_handler.get_fe().degree + 1);
+      initial_temperature_optimization.density_control_space->assemble_mass_matrix(
+        *simulator->mapping, quadrature);
+      if (initial_temperature_optimization.density_h1_length_scale > 0.0)
+        initial_temperature_optimization.density_control_space->assemble_stiffness_matrix(
+          *simulator->mapping, quadrature);
+      l2_gradient.reinit(
+        initial_temperature_optimization.density_control_space->locally_owned_control_dofs(),
+        this->get_mpi_communicator());
+      initial_temperature_optimization.density_control_space->solve_l2_riesz(covector, l2_gradient);
+      const double lambda = initial_temperature_optimization.density_l2_regularization;
+      if (lambda != 0.0)
+        {
+          AssertThrow(initial_temperature_optimization.active_density_control != nullptr,
+                      ExcInternalError());
+          LinearAlgebra::Vector regularization_covector(
+            initial_temperature_optimization.active_density_control->locally_owned_elements(),
+            this->get_mpi_communicator());
+          initial_temperature_optimization.density_control_space->apply_h1_regularization_operator(
+            *initial_temperature_optimization.active_density_control,
+            initial_temperature_optimization.density_h1_length_scale,
+            regularization_covector);
+          LinearAlgebra::Vector regularization_gradient(regularization_covector);
+          initial_temperature_optimization.density_control_space->solve_l2_riesz(
+            regularization_covector, regularization_gradient);
+          l2_gradient.add(lambda, regularization_gradient);
+        }
+      // Reconstruct the same regularized scalar returned by value(). The
+      // currently installed physical correction equals the reduced control
+      // only for unconstrained rows; ROL calls this path after value(), so the
+      // cached scalar remains authoritative and this return is only a guard.
+      return get_objective_values();
+    }
+
 
 
     template <int dim>
@@ -250,6 +503,50 @@ namespace aspect
       simulator->rebuild_sparsity_and_matrices = true;
       simulator->rebuild_stokes_matrix = true;
       simulator->rebuild_stokes_preconditioner = true;
+    }
+
+
+
+    template <int dim>
+    void
+    Manager<dim>::write_optimized_initial_temperature_vtu(
+      const LinearAlgebra::Vector &control,
+      const std::string &filename)
+    {
+      class TemperatureOnlyPostprocessor : public dealii::DataPostprocessorScalar<dim>
+      {
+      public:
+        explicit TemperatureOnlyPostprocessor(const unsigned int temp_component)
+          : dealii::DataPostprocessorScalar<dim>("T", dealii::update_values)
+          , temperature_component(temp_component)
+        {}
+
+        void
+        evaluate_vector_field(
+          const dealii::DataPostprocessorInputs::Vector<dim> &input_data,
+          std::vector<dealii::Vector<double>> &computed_quantities) const override
+        {
+          for (unsigned int q = 0; q < input_data.solution_values.size(); ++q)
+            computed_quantities[q](0) =
+              input_data.solution_values[q](temperature_component);
+        }
+
+      private:
+        const unsigned int temperature_component;
+      };
+
+      restore_optimization_initial_state();
+      install_initial_temperature_control(control);
+
+      dealii::DataOut<dim> data_out;
+      data_out.attach_dof_handler(simulator->dof_handler);
+      TemperatureOnlyPostprocessor postprocessor(
+        this->introspection().component_indices.temperature);
+      data_out.add_data_vector(simulator->solution, postprocessor);
+      data_out.build_patches(*simulator->mapping,
+                             this->get_parameters().temperature_degree,
+                             dealii::DataOut<dim>::curved_inner_cells);
+      data_out.write_vtu_in_parallel(filename, this->get_mpi_communicator());
     }
 
 
@@ -330,13 +627,14 @@ namespace aspect
 
     template <int dim>
     std::pair<LinearAlgebra::Vector, LinearAlgebra::Vector>
-    Manager<dim>::initial_temperature_control_physical_bounds()
+    Manager<dim>::initial_temperature_control_physical_bounds(const double lower_temperature,
+                                                               const double upper_temperature)
     {
       ensure_initial_temperature_control_space();
       const auto &control_space = *initial_temperature_optimization.control_space;
-      // Physical nondimensional bounds 0<=T_fixed+c<=1 translate on every
-      // free coordinate to -T_fixed<=c<=1-T_fixed. Constraint-dependent rows
-      // carry no independent box bound because they are not control DoFs.
+      // Physical bounds lower<=T_fixed+c<=upper translate on every free
+      // coordinate to lower-T_fixed<=c<=upper-T_fixed. Constraint-dependent
+      // rows carry no independent box bound because they are not control DoFs.
       LinearAlgebra::Vector lower(control_space.locally_owned_control_dofs(),
                                   this->get_mpi_communicator());
       LinearAlgebra::Vector upper(control_space.locally_owned_control_dofs(),
@@ -356,8 +654,10 @@ namespace aspect
           AssertThrow(expansion.size() == 1 && expansion.front().second == 1.0,
                       ExcMessage("A free initial-temperature DoF must map directly "
                                  "to one reduced control coefficient."));
-          lower[expansion.front().first] = -(*initial_temperature_optimization.fixed_temperature)[local_index];
-          upper[expansion.front().first] = 1.0 - (*initial_temperature_optimization.fixed_temperature)[local_index];
+          lower[expansion.front().first] =
+            lower_temperature - (*initial_temperature_optimization.fixed_temperature)[local_index];
+          upper[expansion.front().first] =
+            upper_temperature - (*initial_temperature_optimization.fixed_temperature)[local_index];
         }
       lower.compress(VectorOperation::insert);
       upper.compress(VectorOperation::insert);
@@ -520,7 +820,7 @@ namespace aspect
         time_dependent_workflow.initial_temperature_gradient.block(temperature_block), reduced_covector);
       const QGauss<dim> mass_quadrature(simulator->dof_handler.get_fe().degree + 1);
       initial_temperature_optimization.control_space->assemble_mass_matrix(*simulator->mapping, mass_quadrature);
-      initial_temperature_optimization.control_space->solve_l2_riesz(reduced_covector, l2_gradient);
+      initial_temperature_optimization.control_space->solve_metric_riesz(reduced_covector, l2_gradient);
       return get_objective_values();
     }
 

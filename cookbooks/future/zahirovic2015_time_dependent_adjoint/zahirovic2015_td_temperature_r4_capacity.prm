@@ -1,0 +1,9 @@
+# First r=4 qualification run: retain the r=3 physical setup and two accepted
+# steps, changing only the globally uniform mesh resolution.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_capacity.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r4-step2-cached-steinberger-boundaries/output
+
+subsection Mesh refinement
+  set Initial global refinement = 4
+end

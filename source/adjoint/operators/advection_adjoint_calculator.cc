@@ -19,6 +19,7 @@
 */
 
 #include <aspect/adjoint/operators/advection_adjoint_calculator.h>
+#include <aspect/adjoint/core/manager.h>
 #include <aspect/adjoint/operators/boundary_conditions.h>
 #include <aspect/adjoint/operators/artificial_viscosity_adjoint.h>
 #include <aspect/adjoint/operators/material_model_adjoint.h>
@@ -129,10 +130,14 @@ namespace aspect
                       this->get_mpi_communicator());
       solution = 0.0;
 
+      const double override_tolerance =
+        simulator->get_adjoint_manager().adjoint_advection_linear_solver_tolerance();
       const double advection_solver_tolerance =
-        advection_field.is_temperature()
-        ? this->get_parameters().temperature_solver_tolerance
-        : this->get_parameters().composition_solver_tolerance;
+        override_tolerance > 0.0
+        ? override_tolerance
+        : (advection_field.is_temperature()
+           ? this->get_parameters().temperature_solver_tolerance
+           : this->get_parameters().composition_solver_tolerance);
       const double tolerance =
         std::max(1e-50,
                  advection_solver_tolerance

@@ -553,10 +553,13 @@ namespace aspect
       // and one from row j before being inserted into reduced coordinates.
       dealii::FEValues<dim> fe_values(mapping, dof_handler.get_fe(), quadrature,
                                       dealii::update_values | dealii::update_JxW_values);
+      double local_domain_volume = 0.0;
       for (const auto &cell : dof_handler.active_cell_iterators())
         if (cell->is_locally_owned())
           {
             fe_values.reinit(cell);
+            for (unsigned int q=0; q<quadrature.size(); ++q)
+              local_domain_volume += fe_values.JxW(q);
             cell->get_dof_indices(dofs);
             for (unsigned int i=0; i<dofs_per_cell; ++i)
               if (temperature_mask[dof_handler.get_fe().system_to_component_index(i).first])
@@ -573,6 +576,9 @@ namespace aspect
                     }
           }
       reduced_mass_matrix->compress(dealii::VectorOperation::add);
+      domain_volume = dealii::Utilities::MPI::sum(local_domain_volume, communicator);
+      AssertThrow(domain_volume > 0.0,
+                  ExcMessage("The initial-temperature control domain has zero volume."));
       mass_preconditioner = std::make_shared<LinearAlgebra::PreconditionJacobi>();
       typename LinearAlgebra::PreconditionJacobi::AdditionalData data;
       mass_preconditioner->initialize(*reduced_mass_matrix, data);
@@ -584,6 +590,198 @@ namespace aspect
     {
       AssertThrow(reduced_mass_matrix != nullptr, ExcMessage("The reduced temperature mass matrix is not assembled."));
       return reduced_mass_matrix;
+    }
+
+    template <int dim>
+    void InitialTemperatureControl<dim>::assemble_stiffness_matrix(
+      const dealii::Mapping<dim> &mapping, const dealii::Quadrature<dim> &quadrature)
+    {
+      if (reduced_stiffness_matrix != nullptr)
+        return;
+      AssertThrow(reduced_mass_matrix != nullptr,
+                  ExcMessage("Assemble the reduced temperature mass matrix before its stiffness matrix."));
+
+      dealii::DynamicSparsityPattern dsp(locally_relevant_controls);
+      const unsigned int dofs_per_cell = dof_handler.get_fe().dofs_per_cell;
+      std::vector<types::global_dof_index> dofs(dofs_per_cell);
+      for (const auto &cell : dof_handler.active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            cell->get_dof_indices(dofs);
+            for (unsigned int i=0; i<dofs_per_cell; ++i)
+              if (temperature_mask[dof_handler.get_fe().system_to_component_index(i).first])
+                for (const auto &row : expand(dofs[i]))
+                  for (unsigned int j=0; j<dofs_per_cell; ++j)
+                    if (temperature_mask[dof_handler.get_fe().system_to_component_index(j).first])
+                      for (const auto &column : expand(dofs[j]))
+                        dsp.add(row.first, column.first);
+          }
+      dealii::SparsityTools::distribute_sparsity_pattern(dsp,
+                                                         locally_owned_controls,
+                                                         communicator,
+                                                         locally_relevant_controls);
+      reduced_stiffness_matrix = std::make_shared<LinearAlgebra::SparseMatrix>();
+      reduced_stiffness_matrix->reinit(locally_owned_controls, dsp, communicator);
+
+      dealii::FEValues<dim> fe_values(mapping, dof_handler.get_fe(), quadrature,
+                                      dealii::update_gradients | dealii::update_JxW_values);
+      for (const auto &cell : dof_handler.active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            fe_values.reinit(cell);
+            cell->get_dof_indices(dofs);
+            for (unsigned int i=0; i<dofs_per_cell; ++i)
+              if (temperature_mask[dof_handler.get_fe().system_to_component_index(i).first])
+                for (unsigned int j=0; j<dofs_per_cell; ++j)
+                  if (temperature_mask[dof_handler.get_fe().system_to_component_index(j).first])
+                    {
+                      double entry = 0.0;
+                      for (unsigned int q=0; q<quadrature.size(); ++q)
+                        entry += fe_values.shape_grad(i,q) * fe_values.shape_grad(j,q)
+                                 * fe_values.JxW(q);
+                      for (const auto &row : expand(dofs[i]))
+                        for (const auto &column : expand(dofs[j]))
+                          reduced_stiffness_matrix->add(row.first, column.first,
+                                                        row.second * entry * column.second);
+                    }
+          }
+      reduced_stiffness_matrix->compress(dealii::VectorOperation::add);
+    }
+
+    template <int dim>
+    std::shared_ptr<const LinearAlgebra::SparseMatrix>
+    InitialTemperatureControl<dim>::stiffness_matrix() const
+    {
+      AssertThrow(reduced_stiffness_matrix != nullptr,
+                  ExcMessage("The reduced temperature stiffness matrix is not assembled."));
+      return reduced_stiffness_matrix;
+    }
+
+    template <int dim>
+    double InitialTemperatureControl<dim>::control_domain_volume() const
+    {
+      AssertThrow(reduced_mass_matrix != nullptr && domain_volume > 0.0,
+                  ExcMessage("The reduced temperature mass matrix is not assembled."));
+      return domain_volume;
+    }
+
+    template <int dim>
+    void InitialTemperatureControl<dim>::apply_h1_regularization_operator(
+      const LinearAlgebra::Vector &control,
+      const double length_scale,
+      LinearAlgebra::Vector &result) const
+    {
+      assert_control_layout(control);
+      assert_control_layout(result);
+      AssertThrow(length_scale >= 0.0,
+                  ExcMessage("The initial-temperature regularization length scale must be non-negative."));
+      AssertThrow(reduced_mass_matrix != nullptr,
+                  ExcMessage("The reduced temperature mass matrix is not assembled."));
+      reduced_mass_matrix->vmult(result, control);
+      if (length_scale == 0.0)
+        return;
+      AssertThrow(reduced_stiffness_matrix != nullptr,
+                  ExcMessage("The reduced temperature stiffness matrix is not assembled."));
+      LinearAlgebra::Vector stiffness_times_control(result);
+      reduced_stiffness_matrix->vmult(stiffness_times_control, control);
+      result.add(length_scale * length_scale, stiffness_times_control);
+    }
+
+    template <int dim>
+    void InitialTemperatureControl<dim>::assemble_sobolev_metric_matrix(
+      const dealii::Mapping<dim> &mapping,
+      const dealii::Quadrature<dim> &quadrature,
+      const double length_scale)
+    {
+      AssertThrow(length_scale >= 0.0,
+                  ExcMessage("The Sobolev control metric length scale must be non-negative."));
+      if (length_scale == 0.0)
+        {
+          reduced_sobolev_matrix.reset();
+          sobolev_preconditioner.reset();
+          active_sobolev_length_scale = 0.0;
+          return;
+        }
+      if (reduced_sobolev_matrix != nullptr && active_sobolev_length_scale == length_scale)
+        return;
+      AssertThrow(reduced_mass_matrix != nullptr,
+                  ExcMessage("Assemble the reduced temperature mass matrix before the Sobolev metric matrix."));
+
+      dealii::DynamicSparsityPattern dsp(locally_relevant_controls);
+      const unsigned int dofs_per_cell = dof_handler.get_fe().dofs_per_cell;
+      std::vector<types::global_dof_index> dofs(dofs_per_cell);
+      for (const auto &cell : dof_handler.active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            cell->get_dof_indices(dofs);
+            for (unsigned int i=0; i<dofs_per_cell; ++i)
+              if (temperature_mask[dof_handler.get_fe().system_to_component_index(i).first])
+                for (const auto &row : expand(dofs[i]))
+                  for (unsigned int j=0; j<dofs_per_cell; ++j)
+                    if (temperature_mask[dof_handler.get_fe().system_to_component_index(j).first])
+                      for (const auto &column : expand(dofs[j]))
+                        dsp.add(row.first, column.first);
+          }
+      dealii::SparsityTools::distribute_sparsity_pattern(dsp,
+                                                         locally_owned_controls,
+                                                         communicator,
+                                                         locally_relevant_controls);
+      reduced_sobolev_matrix = std::make_shared<LinearAlgebra::SparseMatrix>();
+      reduced_sobolev_matrix->reinit(locally_owned_controls, dsp, communicator);
+
+      const double length_scale_squared = length_scale * length_scale;
+      dealii::FEValues<dim> fe_values(mapping, dof_handler.get_fe(), quadrature,
+                                      dealii::update_values
+                                      | dealii::update_gradients
+                                      | dealii::update_JxW_values);
+      for (const auto &cell : dof_handler.active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            fe_values.reinit(cell);
+            cell->get_dof_indices(dofs);
+            for (unsigned int i=0; i<dofs_per_cell; ++i)
+              if (temperature_mask[dof_handler.get_fe().system_to_component_index(i).first])
+                for (unsigned int j=0; j<dofs_per_cell; ++j)
+                  if (temperature_mask[dof_handler.get_fe().system_to_component_index(j).first])
+                    {
+                      double entry = 0.0;
+                      for (unsigned int q=0; q<quadrature.size(); ++q)
+                        entry += (fe_values.shape_value(i,q) * fe_values.shape_value(j,q)
+                                  + length_scale_squared
+                                  * (fe_values.shape_grad(i,q) * fe_values.shape_grad(j,q)))
+                                 * fe_values.JxW(q);
+                      for (const auto &row : expand(dofs[i]))
+                        for (const auto &column : expand(dofs[j]))
+                          reduced_sobolev_matrix->add(row.first, column.first,
+                                                      row.second * entry * column.second);
+                    }
+          }
+      reduced_sobolev_matrix->compress(dealii::VectorOperation::add);
+      sobolev_preconditioner = std::make_shared<LinearAlgebra::PreconditionAMG>();
+      typename LinearAlgebra::PreconditionAMG::AdditionalData amg_data;
+#ifndef ASPECT_USE_TPETRA
+      amg_data.higher_order_elements = (dof_handler.get_fe().degree > 1);
+#endif
+      amg_data.elliptic = true;
+      amg_data.smoother_sweeps = 2;
+      amg_data.aggregation_threshold = 0.02;
+      sobolev_preconditioner->initialize(*reduced_sobolev_matrix, amg_data);
+      active_sobolev_length_scale = length_scale;
+    }
+
+    template <int dim>
+    std::shared_ptr<const LinearAlgebra::SparseMatrix>
+    InitialTemperatureControl<dim>::metric_matrix() const
+    {
+      if (reduced_sobolev_matrix != nullptr)
+        return reduced_sobolev_matrix;
+      return mass_matrix();
+    }
+
+    template <int dim>
+    double InitialTemperatureControl<dim>::sobolev_metric_length_scale() const
+    {
+      return active_sobolev_length_scale;
     }
 
     template <int dim>
@@ -605,6 +803,29 @@ namespace aspect
       dealii::SolverControl control(5*n_control_dofs(), relative_tolerance * rhs_norm);
       dealii::SolverCG<LinearAlgebra::Vector> solver(control);
       solver.solve(*reduced_mass_matrix, result, rhs, *mass_preconditioner);
+    }
+
+    template <int dim>
+    void InitialTemperatureControl<dim>::solve_metric_riesz(
+      const LinearAlgebra::Vector &rhs, LinearAlgebra::Vector &result,
+      const double relative_tolerance) const
+    {
+      if (reduced_sobolev_matrix == nullptr)
+        {
+          solve_l2_riesz(rhs, result, relative_tolerance);
+          return;
+        }
+      assert_control_layout(rhs);
+      assert_control_layout(result);
+      AssertThrow(sobolev_preconditioner != nullptr,
+                  ExcMessage("The Sobolev control metric preconditioner is not initialized."));
+      const double rhs_norm = rhs.l2_norm();
+      result = 0.0;
+      if (rhs_norm == 0.0)
+        return;
+      dealii::SolverControl control(5*n_control_dofs(), relative_tolerance * rhs_norm);
+      dealii::SolverCG<LinearAlgebra::Vector> solver(control);
+      solver.solve(*reduced_sobolev_matrix, result, rhs, *sobolev_preconditioner);
     }
 
     template class InitialTemperatureControl<2>;

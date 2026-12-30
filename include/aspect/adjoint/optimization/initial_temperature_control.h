@@ -97,10 +97,51 @@ namespace aspect
 
         std::shared_ptr<const LinearAlgebra::SparseMatrix> mass_matrix() const;
 
+        /**
+         * Assemble and cache K_c=P^T K_T P, where K_T is the scalar
+         * temperature stiffness matrix. Together with M_c this defines the
+         * H1 Tikhonov operator M_c+ell^2 K_c used by the initial-temperature
+         * regularization. This is intentionally separate from the ROL L2
+         * metric: changing a prior must not silently change trust-region
+         * radii or the meaning of gradient norms.
+         */
+        void assemble_stiffness_matrix(const dealii::Mapping<dim> &mapping,
+                                       const dealii::Quadrature<dim> &quadrature);
+
+        std::shared_ptr<const LinearAlgebra::SparseMatrix> stiffness_matrix() const;
+
+        /** Return the geometric volume represented by the scalar control mesh. */
+        double control_domain_volume() const;
+
+        /** Apply (M_c + ell^2 K_c) to a reduced temperature control. */
+        void apply_h1_regularization_operator(const LinearAlgebra::Vector &control,
+                                              const double length_scale,
+                                              LinearAlgebra::Vector &result) const;
+
+        /**
+         * Assemble and cache the SPD Sobolev H1 metric matrix
+         * H_c=P^T(M_T+ell^2 K_T)P and its AMG preconditioner when
+         * length_scale>0. Passing length_scale==0 restores the pure L2 metric.
+         */
+        void assemble_sobolev_metric_matrix(const dealii::Mapping<dim> &mapping,
+                                            const dealii::Quadrature<dim> &quadrature,
+                                            const double length_scale);
+
+        /** Return the active ROL control metric matrix (H_c if enabled, else M_c). */
+        std::shared_ptr<const LinearAlgebra::SparseMatrix> metric_matrix() const;
+
+        /** Return the active Sobolev metric length scale (0 for L2). */
+        double sobolev_metric_length_scale() const;
+
         /** Solve M_c result=rhs using the cached Jacobi preconditioner. */
         void solve_l2_riesz(const LinearAlgebra::Vector &rhs,
                             LinearAlgebra::Vector &result,
                             const double relative_tolerance = 1e-12) const;
+
+        /** Solve the active Riesz system (H_c if enabled, else M_c) result=rhs. */
+        void solve_metric_riesz(const LinearAlgebra::Vector &rhs,
+                                LinearAlgebra::Vector &result,
+                                const double relative_tolerance = 1e-12) const;
 
         /** The homogeneous row of P belonging to a temperature DoF. */
         Expansion expansion(const types::global_dof_index temperature_dof) const;
@@ -127,7 +168,12 @@ namespace aspect
         dealii::AffineConstraints<double> homogeneous_constraints;
         dealii::AffineConstraints<double> physical_constraints;
         std::shared_ptr<LinearAlgebra::SparseMatrix> reduced_mass_matrix;
+        std::shared_ptr<LinearAlgebra::SparseMatrix> reduced_stiffness_matrix;
+        std::shared_ptr<LinearAlgebra::SparseMatrix> reduced_sobolev_matrix;
         std::shared_ptr<LinearAlgebra::PreconditionJacobi> mass_preconditioner;
+        std::shared_ptr<LinearAlgebra::PreconditionAMG> sobolev_preconditioner;
+        double active_sobolev_length_scale = 0.0;
+        double domain_volume = 0.0;
     };
   }
 }

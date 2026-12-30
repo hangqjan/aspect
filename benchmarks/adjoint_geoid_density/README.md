@@ -43,7 +43,8 @@ The mantle-density transpose contributes the kernel label
 `mantle-density geoid harmonic`. The CBF helper emits separate surface and
 CMB density/viscosity labels. The manager uses no physical adjoint solve for
 D, and exactly one for every objective with either topography branch; it sums
-the top and bottom RHS contributions before that solve.
+the top and bottom RHS contributions before that solve. Their signs follow
+ASPECT's `DynamicTopography` convention at the surface and CMB.
 
 Pressure normalization is stateful in the forward solve. Before the physical
 adjoint solve, the manager sets its stored forward pressure-normalization

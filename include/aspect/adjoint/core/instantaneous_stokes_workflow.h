@@ -39,7 +39,8 @@ namespace aspect
         void
         run(std::vector<std::unique_ptr<ObjectiveResult>> &objective_results,
             std::vector<std::unique_ptr<AdjointState>> &adjoint_states,
-            KernelRepository<dim> &kernels);
+            KernelRepository<dim> &kernels,
+            const bool forward_only = false);
 
       private:
         void validate_setup() const;

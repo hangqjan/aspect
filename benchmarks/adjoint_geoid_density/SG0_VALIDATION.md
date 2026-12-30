@@ -15,8 +15,8 @@ For each real degree/order component the reference solves
 ```text
 x = (s, b, Nt, Nb)
 
-[ Dt gs, 0,       -rhot gs, 0       ] [s ]   [-taut]
-[ 0,     Db gs,   0,        -Db gs  ] [b ] = [+taub]
+[ Dt gs, 0,       -rhot gs, 0       ] [s ]   [+taut]
+[ 0,     Db gs,   0,        -Db gs  ] [b ] = [-taub]
 [ -G R Dt, -G Rc (Rc/R)^(l+1) Db, 1, 0 ] [Nt]   [G It]
 [ -G R (Rc/R)^l Dt, -G Rc Db, 0, 1 ] [Nb]   [G Ib]
 ```
@@ -25,7 +25,9 @@ where `Dt=rhot-rho_above`, `Db=rho_below-rhob`,
 `G=4*pi*big_g/(gs*(2*l+1))`, `It=integral rho*r^l/R^(l+1)*Y dV`, and
 `Ib=integral rho*Rc^l/r^(l+1)*Y dV`. The reference’s reduced stresses are
 `tau=-CBF_traction.dot(outward_normal)-boundary_mean_pressure`; their top and
-bottom RHS signs are respectively negative and positive. `Nt` and `Nb` are
+bottom RHS signs are respectively positive and negative. This recovers the
+ASPECT `DynamicTopography` convention when self-gravity feedback is removed.
+`Nt` and `Nb` are
 geoid-height terms because the gravitational potential scaling is already
 divided by surface gravity in `G`.
 

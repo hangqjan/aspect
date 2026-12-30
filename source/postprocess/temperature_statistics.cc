@@ -78,7 +78,7 @@ namespace aspect
       IndexSet range = this->get_solution().block(temperature_block).locally_owned_elements();
       for (unsigned int i=0; i<range.n_elements(); ++i)
         {
-          const unsigned int idx = range.nth_index_in_set(i);
+          const types::global_dof_index idx = range.nth_index_in_set(i);
           const double val =  this->get_solution().block(temperature_block)(idx);
 
           local_min_temperature = std::min<double> (local_min_temperature, val);

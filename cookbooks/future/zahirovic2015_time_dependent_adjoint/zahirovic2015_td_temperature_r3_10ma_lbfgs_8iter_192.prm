@@ -1,0 +1,19 @@
+# One-hour r=3, 10 Ma bounded initial-temperature optimization.
+# Keep the first 10 K-RMS trust-region trial. Lin-More contracts it after a
+# rejected step; several iterations are required to test that adaptation and
+# build an L-BFGS history within one uninterrupted optimizer lifecycle.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_bounds_192.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-8iter-192-test/output
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 8
+    # Emit Lin-More's actual/predicted reduction ratio and trust-region
+    # radius.  Every accepted control is atomically checkpointed so the
+    # following segment can warm-start from it after a clean walltime exit.
+    set Trust-region diagnostics verbosity = 2
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-8iter-192-test/output/optimization_state
+    set Resume optimization state = false
+  end
+end

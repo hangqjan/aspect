@@ -1,0 +1,33 @@
+# One-hour adaptive-CFL comparison for the r=3, 10 Ma initial-temperature
+# inversion. It starts from the same ordinary depth-profile initial condition
+# and uses the same objective normalization, regularization, bounds, material
+# model, and BDF2 trajectory reconstruction as the fixed-10-kyr production
+# run.  The sole model-level difference is that it deliberately inherits the
+# CFL controller from the capacity input instead of prescribing a time grid.
+#
+# The resulting adjoint freezes the accepted CFL schedule during its reverse
+# sweep. It is an optimization-efficiency experiment, not a strict discrete
+# derivative qualification for the adaptive-time-step forward map.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_depth_profile_regularized_384.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-rms-cfl-1h-384/output
+set Resume computation = false
+set End time = 10e6
+
+subsection Termination criteria
+  set Termination criteria = end time
+end
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 120
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-rms-cfl-1h-384/output/optimization_state
+    set Resume optimization state = false
+  end
+
+  subsection Time dependent
+    # Physical storage behavior only: reclaim reverse-consumed records after
+    # their restart checkpoint commits. It does not alter the CFL schedule.
+    set Trajectory cleanup policy = safe incremental
+  end
+end

@@ -121,7 +121,8 @@ namespace aspect
                      const double                        average_field,
                      const double                        global_entropy_variation,
                      const double                        cell_diameter,
-                     const AdvectionField               &advection_field) const
+                     const AdvectionField               &advection_field,
+                     const bool                          force_maximum_viscosity) const
   {
     // discontinuous Galerkin doesn't require an artificial viscosity
     if (advection_field.is_discontinuous(introspection))
@@ -235,7 +236,8 @@ namespace aspect
                                      max_advection_prefactor *
                                      max_velocity * cell_diameter;
 
-    if (timestep_number <= 1
+    if (force_maximum_viscosity
+        || timestep_number <= 1
         || std::abs(global_entropy_variation) < 1e-50
         || std::abs(global_field_variation) < 1e-50)
       // we don't have sensible time-steps during the first two iterations
@@ -286,7 +288,9 @@ namespace aspect
     bool skip_EV_dirichlet_boundary_cells = false;
 
     if (advection_field.is_temperature())
-      skip_EV_dirichlet_boundary_cells = true;
+      skip_EV_dirichlet_boundary_cells =
+        parameters.disable_temperature_boundary_entropy_viscosity
+        && !parameters.use_first_order_boundary_entropy_viscosity;
     else
       {
         const std::string field_name = introspection.name_for_compositional_index(advection_field.compositional_variable);
@@ -622,13 +626,19 @@ namespace aspect
 
         if (parameters.advection_stabilization_method == Parameters<dim>::AdvectionStabilizationMethod::entropy_viscosity)
           {
+            const bool force_maximum_viscosity =
+              advection_field.is_temperature()
+              && ((parameters.use_first_order_boundary_entropy_viscosity
+                   && cell->at_boundary())
+                  || parameters.stabilization_c_R[advection_field.field_index()] >= 1e9);
             viscosity_per_cell[cell->active_cell_index()] = compute_viscosity(scratch,
                                                                               global_max_velocity,
                                                                               global_field_range.second - global_field_range.first,
                                                                               0.5 * (global_field_range.second + global_field_range.first),
                                                                               global_entropy_variation,
                                                                               cell->diameter(),
-                                                                              advection_field);
+                                                                              advection_field,
+                                                                              force_maximum_viscosity);
           }
         else if (parameters.advection_stabilization_method == Parameters<dim>::AdvectionStabilizationMethod::supg)
           {

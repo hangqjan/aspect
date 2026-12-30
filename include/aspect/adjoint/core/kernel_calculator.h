@@ -30,6 +30,7 @@
 
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace aspect
@@ -103,8 +104,45 @@ namespace aspect
         const std::map<KernelContributionKey, Vector<double>> &
         contributions() const;
 
+        /**
+         * Add a reduced gradient contribution for finite scalar viscosity
+         * controls.  Values are replicated scalar covectors, one entry per
+         * material-model control.  Contributions retain their physical path
+         * name so output and validation can detect omissions or duplication.
+         */
+        void
+        add_viscosity_control_gradient(const std::string &objective_name,
+                                       const std::string &physics_term_name,
+                                       const std::vector<double> &values);
+
+        const std::map<std::pair<std::string, std::string>, std::vector<double>> &
+        viscosity_control_gradients() const;
+
+        /** Sum all recorded scalar-viscosity paths for one objective. */
+        std::vector<double>
+        total_viscosity_control_gradient(const std::string &objective_name) const;
+
+        /**
+         * Accumulate an exact finite-element covector contribution on the
+         * `density_correction` compositional block for one objective.
+         * Unlike cell-averaged kernels, this preserves exact quadrature-point
+         * and boundary-face duality with respect to the discrete control space.
+         */
+        void
+        add_density_control_covector(const std::string &objective_name,
+                                     const LinearAlgebra::Vector &values);
+
+        bool
+        has_density_control_covector(const std::string &objective_name) const;
+
+        const std::map<std::string, LinearAlgebra::Vector> &
+        density_control_covectors() const;
+
       private:
         std::map<KernelContributionKey, Vector<double>> contribution_map;
+        std::map<std::pair<std::string, std::string>, std::vector<double>>
+        viscosity_control_gradient_map;
+        std::map<std::string, LinearAlgebra::Vector> density_control_covector_map;
         Vector<double> cell_volume_values;
     };
 

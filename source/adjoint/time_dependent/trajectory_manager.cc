@@ -15,6 +15,7 @@
 #include <aspect/simulator.h>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 
 namespace aspect
@@ -82,13 +83,24 @@ namespace aspect
 
       if (!has_archive())
         {
+          const bool ordinary_forward_restart = manager.simulator->parameters.resume_computation;
           // Archive creation also starts a new objective accumulation epoch.
-          // The optional dense reference is diagnostic-only and never serves
-          // the production reverse sweep or restart path.
+          // An ordinary ASPECT restart restores q_n but does not serialize the
+          // adjoint manager. Reopen its durable archive and discard any later
+          // records from a run that progressed beyond this checkpoint, so the
+          // first resumed accepted state can append record n contiguously.
           create_archive(parsed_configuration.storage_mode,
                          manager.get_output_directory(),
-                         false,
+                         ordinary_forward_restart,
                          parsed_configuration.records_per_segment);
+          if (ordinary_forward_restart)
+            {
+              const unsigned int restart_frontier = manager.simulator->timestep_number;
+              archive().truncate_schedule_from(restart_frontier);
+              manager.get_pcout()
+                << "ASPECT_ADJOINT_FORWARD_RESTART frontier=" << restart_frontier
+                << " retained_records=" << archive().size() << std::endl;
+            }
           sparse_anchor_steps.clear();
           if (parsed_configuration.anchor_spacing > 1
               && manager.run_sparse_trajectory_replay_check)
@@ -116,7 +128,10 @@ namespace aspect
                           manager.simulator->time_step,
                           manager.simulator->old_time_step,
                           outgoing_time_step,
-                          has_outgoing_step
+                          has_outgoing_step,
+                          std::isfinite(manager.simulator->last_pressure_normalization_adjustment)
+                          ? manager.simulator->last_pressure_normalization_adjustment
+                          : 0.0
       };
       // Running Stokes objectives are quadrature-in-time contributions already
       // associated with this accepted step by the objective plugin. Store only

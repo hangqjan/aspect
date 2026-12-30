@@ -30,6 +30,7 @@
 #include <aspect/adjoint/operators/advection_adjoint_calculator.h>
 #include <aspect/adjoint/operators/boundary_conditions.h>
 #include <aspect/adjoint/operators/material_model_adjoint.h>
+#include <aspect/adjoint/optimization/viscosity_control_interface.h>
 #include <aspect/postprocess/dynamic_topography.h>
 #include <aspect/simulator.h>
 #include <aspect/simulator/solver/stokes_matrix_free.h>
@@ -81,6 +82,8 @@ namespace aspect
       trajectory_append_failure_step(numbers::invalid_unsigned_int),
       material_model_name(""),
       advection_preconditioner("transpose ilu"),
+      adjoint_stokes_linear_tolerance(-1.0),
+      adjoint_advection_linear_tolerance(-1.0),
       run_advection_preconditioner_comparison(false),
       run_material_model_adjoint_vjp_diagnostic(false),
       material_model_adjoint_vjp_diagnostic_epsilon(1e-7),
@@ -113,9 +116,20 @@ namespace aspect
       // diagnostic controls that the top-level manager dispatches.
       Objective::Manager<dim>::declare_parameters (prm);
       InitialTemperatureOptimization<dim>::declare_parameters(prm);
+      LayeredViscosityOptimization<dim>::declare_parameters(prm);
 
       prm.enter_subsection("Adjoint");
       {
+        prm.declare_entry("Stokes linear solver tolerance", "-1",
+                          Patterns::Double(),
+                          "Optional relative linear solver tolerance override for "
+                          "adjoint Stokes solves. Non-positive values inherit the "
+                          "forward Stokes linear solver tolerance.");
+        prm.declare_entry("Advection linear solver tolerance", "-1",
+                          Patterns::Double(),
+                          "Optional relative linear solver tolerance override for "
+                          "transposed advection solves. Non-positive values inherit "
+                          "the forward temperature/composition solver tolerance.");
         prm.enter_subsection("Time dependent");
         {
           // Storage mode changes only which accepted fields are persisted.
@@ -420,6 +434,7 @@ namespace aspect
       objective_manager.initialize_simulator(simulator_object);
       diagnostics_manager.initialize_simulator(simulator_object);
       initial_temperature_optimization.initialize_simulator(simulator_object);
+      layered_viscosity_optimization.initialize_simulator(simulator_object);
       trajectory_manager.initialize_simulator(simulator_object);
     }
 
@@ -450,6 +465,7 @@ namespace aspect
       // operator configuration is hidden inside an objective implementation.
       objective_manager.parse_parameters(prm);
       initial_temperature_optimization.parse_parameters(prm);
+      layered_viscosity_optimization.parse_parameters(prm);
       trajectory_manager.parse_parameters(prm);
 
       prm.enter_subsection("Material model");
@@ -460,6 +476,10 @@ namespace aspect
 
       prm.enter_subsection("Adjoint");
       {
+        adjoint_stokes_linear_tolerance =
+          prm.get_double("Stokes linear solver tolerance");
+        adjoint_advection_linear_tolerance =
+          prm.get_double("Advection linear solver tolerance");
         prm.enter_subsection("Time dependent");
         {
           advection_preconditioner = prm.get("Advection preconditioner");
@@ -621,12 +641,15 @@ namespace aspect
     {
       using NonlinearSolver = typename Parameters<dim>::NonlinearSolver;
 
-      // The specialized solver scheme is the integration point that records
-      // accepted snapshots and invokes the reverse sweep. Merely selecting a
+      // The specialized solver schemes are the integration points that record
+      // accepted snapshots and invoke the reverse sweep. Merely selecting a
       // time-dependent objective does not retrofit these hooks into an
       // arbitrary nonlinear solver scheme.
-      return this->get_parameters().nonlinear_solver
-             == NonlinearSolver::single_Advection_single_Stokes_adjoint_temperature;
+      const auto solver_scheme = this->get_parameters().nonlinear_solver;
+      return solver_scheme
+             == NonlinearSolver::single_Advection_single_Stokes_adjoint_temperature
+             || solver_scheme
+             == NonlinearSolver::single_Advection_iterated_Stokes_adjoint_temperature;
     }
 
 
@@ -634,7 +657,78 @@ namespace aspect
     bool
     Manager<dim>::optimization_enabled() const
     {
-      return initial_temperature_optimization.enabled();
+      return initial_temperature_optimization.enabled()
+             || initial_temperature_optimization.density_field_enabled();
+    }
+
+
+
+    template <int dim>
+    bool
+    Manager<dim>::forward_only_enabled() const
+    {
+      return initial_temperature_optimization.forward_only_enabled();
+    }
+
+
+
+    template <int dim>
+    double
+    Manager<dim>::adjoint_stokes_linear_solver_tolerance() const
+    {
+      return adjoint_stokes_linear_tolerance;
+    }
+
+
+
+    template <int dim>
+    double
+    Manager<dim>::adjoint_advection_linear_solver_tolerance() const
+    {
+      return adjoint_advection_linear_tolerance;
+    }
+
+
+
+    template <int dim>
+    void
+    Manager<dim>::report_benchmark_memory(const std::string &stage) const
+    {
+      diagnostics_manager.report_benchmark_memory(stage);
+    }
+
+
+
+    template <int dim>
+    bool
+    Manager<dim>::has_active_optimization() const
+    {
+      return initial_temperature_optimization.enabled()
+             || initial_temperature_optimization.density_field_enabled()
+             || layered_viscosity_optimization.enabled();
+    }
+
+
+
+    template <int dim>
+    bool
+    Manager<dim>::layered_viscosity_optimization_enabled() const
+    {
+      return layered_viscosity_optimization.enabled();
+    }
+
+    template <int dim>
+    bool
+    Manager<dim>::joint_density_viscosity_optimization_enabled() const
+    {
+      return layered_viscosity_optimization.joint_density_viscosity_enabled();
+    }
+
+    template <int dim>
+    bool
+    Manager<dim>::density_field_optimization_enabled() const
+    {
+      return initial_temperature_optimization.density_field_enabled();
     }
 
 
@@ -643,6 +737,145 @@ namespace aspect
     Manager<dim>::run_initial_temperature_optimization()
     {
       initial_temperature_optimization.run(*this);
+    }
+
+    template <int dim>
+    void
+    Manager<dim>::run_density_field_optimization()
+    {
+      initial_temperature_optimization.run(*this);
+    }
+
+
+
+    template <int dim>
+    void
+    Manager<dim>::run_layered_viscosity_optimization()
+    {
+      layered_viscosity_optimization.run(*this);
+    }
+
+    template <int dim>
+    void
+    Manager<dim>::run_joint_density_viscosity_optimization()
+    {
+      layered_viscosity_optimization.run_joint_density_viscosity(*this);
+    }
+
+
+
+    template <int dim>
+    std::vector<double>
+    Manager<dim>::layered_viscosity_controls() const
+    {
+      const auto *controls =
+        dynamic_cast<const ViscosityControlInterface<dim> *>(&this->get_material_model());
+      AssertThrow(controls != nullptr,
+                  ExcMessage("Layered-viscosity optimization requires a material model "
+                             "implementing ViscosityControlInterface."));
+      return controls->viscosity_controls();
+    }
+
+
+
+    template <int dim>
+    std::pair<double, std::vector<double>>
+    Manager<dim>::evaluate_layered_viscosity_control(const std::vector<double> &control)
+    {
+      AssertThrow(has_optimization_initial_state(),
+                  ExcMessage("Layered-viscosity evaluation requires a captured baseline."));
+      auto &mutable_material_model =
+        const_cast<MaterialModel::Interface<dim> &>(this->get_material_model());
+      auto *controls =
+        dynamic_cast<ViscosityControlInterface<dim> *>(&mutable_material_model);
+      AssertThrow(controls != nullptr,
+                  ExcMessage("Layered-viscosity optimization requires a material model "
+                             "implementing ViscosityControlInterface."));
+      AssertThrow(control.size() == controls->n_viscosity_controls(),
+                  ExcMessage("Layered-viscosity control has the wrong dimension."));
+
+      restore_optimization_initial_state();
+      controls->set_viscosity_controls(control);
+      solve_instantaneous_stokes();
+      const auto values = get_objective_values();
+      AssertThrow(!values.empty(),
+                  ExcMessage("Layered-viscosity optimization requires at least one objective."));
+      double total_value = 0.0;
+      std::vector<double> total_gradient(control.size(), 0.0);
+      for (const auto &entry : values)
+        {
+          total_value += entry.second;
+          const std::vector<double> objective_gradient =
+            kernels.total_viscosity_control_gradient(entry.first);
+          AssertThrow(objective_gradient.size() == control.size(),
+                      ExcMessage("The instantaneous workflow did not provide a complete "
+                                 "layered-viscosity gradient."));
+          for (unsigned int i = 0; i < control.size(); ++i)
+            total_gradient[i] += objective_gradient[i];
+        }
+      return std::make_pair(total_value, total_gradient);
+    }
+
+    template <int dim>
+    std::tuple<double, std::vector<double>, LinearAlgebra::Vector>
+    Manager<dim>::evaluate_joint_density_viscosity_control(
+      const std::vector<double> &viscosity_control,
+      const LinearAlgebra::Vector &density_control)
+    {
+      AssertThrow(initial_temperature_optimization.density_field_enabled(),
+                  ExcMessage("Joint density-viscosity evaluation requires the density control."));
+      AssertThrow(has_optimization_initial_state(),
+                  ExcMessage("Joint density-viscosity evaluation requires a captured baseline."));
+      auto &mutable_material_model =
+        const_cast<MaterialModel::Interface<dim> &>(this->get_material_model());
+      auto *controls =
+        dynamic_cast<ViscosityControlInterface<dim> *>(&mutable_material_model);
+      AssertThrow(controls != nullptr,
+                  ExcMessage("Joint density-viscosity optimization requires a material model "
+                             "implementing ViscosityControlInterface."));
+      AssertThrow(viscosity_control.size() == controls->n_viscosity_controls(),
+                  ExcMessage("Joint viscosity control has the wrong dimension."));
+
+      restore_optimization_initial_state();
+      controls->set_viscosity_controls(viscosity_control);
+      install_density_field_control(density_control);
+      initial_temperature_optimization.active_density_control =
+        std::make_unique<LinearAlgebra::Vector>(density_control);
+      solve_instantaneous_stokes();
+      const auto values = get_objective_values();
+      AssertThrow(!values.empty(),
+                  ExcMessage("Joint density-viscosity optimization requires at least one objective."));
+
+      double value = 0.0;
+      std::vector<double> viscosity_gradient(viscosity_control.size(), 0.0);
+      for (const auto &entry : values)
+        {
+          value += entry.second;
+          const std::vector<double> objective_gradient =
+            kernels.total_viscosity_control_gradient(entry.first);
+          AssertThrow(objective_gradient.size() == viscosity_control.size(),
+                      ExcMessage("Joint viscosity gradient has the wrong dimension."));
+          for (unsigned int i = 0; i < viscosity_control.size(); ++i)
+            viscosity_gradient[i] += objective_gradient[i];
+        }
+      const double lambda = initial_temperature_optimization.density_l2_regularization;
+      if (lambda != 0.0)
+        {
+          const QGauss<dim> quadrature(simulator->dof_handler.get_fe().degree + 1);
+          initial_temperature_optimization.density_control_space->assemble_mass_matrix(
+            *simulator->mapping, quadrature);
+          if (initial_temperature_optimization.density_h1_length_scale > 0.0)
+            initial_temperature_optimization.density_control_space->assemble_stiffness_matrix(
+              *simulator->mapping, quadrature);
+          LinearAlgebra::Vector mass_control(density_control);
+          initial_temperature_optimization.density_control_space->apply_h1_regularization_operator(
+            density_control, initial_temperature_optimization.density_h1_length_scale, mass_control);
+          value += 0.5 * lambda * (density_control * mass_control);
+        }
+
+      LinearAlgebra::Vector density_gradient;
+      complete_density_field_control_gradient(density_gradient);
+      return std::make_tuple(value, viscosity_gradient, std::move(density_gradient));
     }
 
 
@@ -690,7 +923,7 @@ namespace aspect
       // RHS construction, physical transpose solves, and kernel aggregation.
       // Manager retains only the resulting public artifacts.
       InstantaneousStokesWorkflow<dim>(*simulator, objective_manager)
-      .run(objective_results, adjoint_states, kernels);
+      .run(objective_results, adjoint_states, kernels, forward_only_enabled());
     }
   }
 }

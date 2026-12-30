@@ -74,6 +74,7 @@ namespace aspect
         single_Advection_single_Stokes,
         single_Advection_single_Stokes_adjoint_temperature,
         single_Advection_iterated_Stokes,
+        single_Advection_iterated_Stokes_adjoint_temperature,
         single_Advection_iterated_defect_correction_Stokes,
         single_Advection_iterated_Newton_Stokes,
         iterated_Advection_no_Stokes,
@@ -105,6 +106,7 @@ namespace aspect
       return input == NonlinearSolver::no_Advection_iterated_Stokes ||
              input == NonlinearSolver::no_Advection_iterated_defect_correction_Stokes ||
              input == NonlinearSolver::single_Advection_iterated_Stokes ||
+             input == NonlinearSolver::single_Advection_iterated_Stokes_adjoint_temperature ||
              input == NonlinearSolver::single_Advection_iterated_defect_correction_Stokes ||
              input == NonlinearSolver::single_Advection_iterated_Newton_Stokes ||
              input == NonlinearSolver::iterated_Advection_and_Stokes ||
@@ -771,6 +773,8 @@ namespace aspect
     std::vector<double>            global_composition_min_preset;
 
     std::vector<std::string>       compositional_fields_with_disabled_boundary_entropy_viscosity;
+    bool                           disable_temperature_boundary_entropy_viscosity;
+    bool                           use_first_order_boundary_entropy_viscosity;
     /**
      * @}
      */

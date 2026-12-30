@@ -1,0 +1,29 @@
+# Production r=3, 10 Ma initial-temperature inversion, initialized from the
+# present-day tomography-derived temperature field.  The reduced control is
+# initially zero, so T_0 is exactly the ASCII tomography field below.
+#
+# This deliberately has a fresh output/state directory.  It must never resume
+# the unrelated depth-profile optimization state.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_bounds_192.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-tomography-initial-384/output
+
+subsection Initial temperature model
+  set Model name = ascii data
+  subsection Ascii data model
+    set Data directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/input
+    set Data file name = tomography_temperature_observation_273_2273.txt
+    set Scale factor = 1.0
+  end
+end
+
+subsection Adjoint
+  subsection Optimization
+    # 120 is an upper iteration limit; the walltime guard in the job script
+    # preserves every accepted update and may end the segment earlier.
+    set Maximum iterations = 120
+    set L-BFGS history size = 15
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-tomography-initial-384/output/optimization_state
+    set Resume optimization state = false
+  end
+end

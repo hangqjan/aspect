@@ -14,12 +14,14 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <functional>
 
 namespace aspect
 {
   namespace Adjoint
   {
     template <int dim> class Manager;
+    template <int dim> class InitialTemperatureControl;
 
     /**
      * Minimal native ROL adapter for the O3 reusable initial-temperature
@@ -35,7 +37,20 @@ namespace aspect
     class ROLReducedObjective : public ROL::Objective<double>
     {
       public:
-        explicit ROLReducedObjective(Manager<dim> &manager);
+        using AcceptedControlWriter = std::function<void(const LinearAlgebra::Vector &,
+                                                         double,
+                                                         unsigned int)>;
+
+        explicit ROLReducedObjective(Manager<dim> &manager,
+                                     const LinearAlgebra::Vector *lower_bound = nullptr,
+                                     const LinearAlgebra::Vector *upper_bound = nullptr,
+                                     double objective_normalization = 1.0,
+                                     double initial_temperature_regularization = 0.0,
+                                     double regularization_temperature_scale = 1000.0,
+                                     double regularization_length_scale = 0.0,
+                                     double l2_gradient_scale = 1.0,
+                                     AcceptedControlWriter accepted_control_writer = {},
+                                     const InitialTemperatureControl<dim> *initial_temperature_control_space = nullptr);
 
         void update(const ROL::Vector<double> &x,
                     ROL::UpdateType type,
@@ -85,8 +100,31 @@ namespace aspect
         void save_accepted_generation();
         void restore_accepted_generation();
         void discard_accepted_generation();
+        void report_trial_state(const ROLReducedL2Vector &control,
+                                const char *event) const;
+        double regularization_value(const ROLReducedL2Vector &control) const;
+        void add_regularization_gradient(const ROLReducedL2Vector &control,
+                                         ROLReducedL2Vector &gradient) const;
+        double total_objective(const ROLReducedL2Vector &control,
+                               double raw_objective) const;
 
         Manager<dim> &manager;
+        const LinearAlgebra::Vector *lower_bound;
+        const LinearAlgebra::Vector *upper_bound;
+        double objective_normalization;
+        double initial_temperature_regularization;
+        double regularization_temperature_scale;
+        double regularization_length_scale;
+        // The inverse of the ROL metric's scalar multiplier. For the
+        // temperature RMS metric M/V, M^{-1} covectors returned by the
+        // control space must be multiplied by V.
+        double l2_gradient_scale;
+        AcceptedControlWriter accepted_control_writer;
+        // This is the immutable control space prepared before ROL starts.
+        // Do not reacquire it from Manager during a value/gradient callback:
+        // that public Manager accessor restores the canonical forward state,
+        // which intentionally discards a live trajectory.
+        const InitialTemperatureControl<dim> *initial_temperature_control_space;
         std::unique_ptr<LinearAlgebra::Vector> cached_control;
         std::unique_ptr<LinearAlgebra::Vector> cached_l2_gradient;
         double cached_objective;

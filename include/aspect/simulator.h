@@ -1645,7 +1645,8 @@ namespace aspect
                         const double                        average_field,
                         const double                        global_entropy_variation,
                         const double                        cell_diameter,
-                        const AdvectionField     &advection_field) const;
+                        const AdvectionField     &advection_field,
+                        const bool                force_maximum_viscosity = false) const;
 
       /**
        * Compute the residual of one advection equation to be used for the

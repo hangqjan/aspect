@@ -108,8 +108,8 @@ TEST_CASE("Self-gravitating geoid 4x4 residual and real components")
           }
         };
         const std::array<double, 4> rhs = {{
-            -value(in.surface_reduced_stress),
-            value(in.cmb_reduced_stress),
+            value(in.surface_reduced_stress),
+            -value(in.cmb_reduced_stress),
             gamma * value(in.density_moments.at_surface),
             gamma * value(in.density_moments.at_cmb)
           }
@@ -278,6 +278,34 @@ TEST_CASE("Self-gravitating geoid limiting inputs")
   REQUIRE(std::abs(density.surface_geoid.cosine(i)) > 0.0);
 }
 
+TEST_CASE("Self-gravitating reduced-stress signs recover dynamic topography")
+{
+  using namespace aspect::Postprocess;
+
+  // Make the radii artificially small so the Newtonian-potential rows are
+  // negligible. The two normal-stress rows must then reproduce ASPECT's
+  // DynamicTopography convention exactly: h_s=tau_s/(Delta-rho_s*g) and
+  // h_c=tau_c/((rho_m-rho_below)*g).
+  SelfGravitatingGeoidOperatorInputs in
+  {
+    {coefficients(), coefficients()}, coefficients(), coefficients(),
+    1.e-6, 0.5e-6, 10., 3300., 5500., 0., 9900.
+  };
+  const unsigned int index = in.surface_reduced_stress.coefficient_index(2, 1);
+  in.surface_reduced_stress.cosine(index) = 132000.;
+  in.cmb_reduced_stress.cosine(index) = -176000.;
+
+  const SelfGravitatingGeoidCoefficients out =
+    SelfGravitatingGeoidOperator().apply(in);
+  const double expected_surface = 132000. / ((3300. - 0.) * 10.);
+  const double expected_cmb = -176000. / ((5500. - 9900.) * 10.);
+
+  REQUIRE(out.surface_topography.cosine(index)
+          == Approx(expected_surface).epsilon(1.e-12));
+  REQUIRE(out.cmb_topography.cosine(index)
+          == Approx(expected_cmb).epsilon(1.e-12));
+}
+
 TEST_CASE("Self-gravitating geoid spectral transpose identity")
 {
   using namespace aspect;
@@ -410,8 +438,8 @@ TEST_CASE("Self-gravitating geoid spectral transpose identity")
             rhs += value(transpose.rhs_seeds.cmb_density_moment)
                    * value(perturbation.density_moments.at_cmb);
             REQUIRE(std::abs(lhs - rhs) < 1e-10 * std::max({1.0, std::abs(lhs), std::abs(rhs)}));
-            REQUIRE(value(transpose.rhs_seeds.surface_reduced_stress) == Approx(-z[0]));
-            REQUIRE(value(transpose.rhs_seeds.cmb_reduced_stress) == Approx(z[1]));
+            REQUIRE(value(transpose.rhs_seeds.surface_reduced_stress) == Approx(z[0]));
+            REQUIRE(value(transpose.rhs_seeds.cmb_reduced_stress) == Approx(-z[1]));
             REQUIRE(value(transpose.rhs_seeds.surface_density_moment) == Approx(gamma * z[2]));
             REQUIRE(value(transpose.rhs_seeds.cmb_density_moment) == Approx(gamma * z[3]));
           }

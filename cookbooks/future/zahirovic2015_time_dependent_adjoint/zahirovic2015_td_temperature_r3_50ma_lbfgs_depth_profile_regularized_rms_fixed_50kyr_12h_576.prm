@@ -1,0 +1,46 @@
+# Fresh r=3, 50 Ma initial-temperature inversion. This retains the qualified
+# thermal-only model, physical bounds, normalized terminal-temperature
+# objective, and H1 control regularization of the 10 Ma production case.
+#
+# The only physical forcing changes are the 50 Ma duration and the dedicated
+# reversed GPlates sequence: model time 0 reads the 50 Ma velocity field and
+# model time 50 Ma reads the present-day field. The fixed 50 kyr time grid is
+# deliberate: every optimization trial therefore uses the same 1000-step
+# discrete trajectory.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_depth_profile_regularized_384.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-50ma-lbfgs-depth-profile-regularized-rms-fixed-50kyr-12h-576/output
+set Resume computation = false
+set End time = 50e6
+
+subsection Boundary velocity model
+  subsection GPlates model
+    set Data directory = /scratch/usr/bbkhangq/data/boundary_velocity/Zahirovic2015/50Ma_inversed/
+  end
+end
+
+subsection Time stepping
+  set List of model names = function
+  subsection Function
+    set Variable names = time
+    set Function expression = 50e3
+  end
+end
+
+subsection Termination criteria
+  set Termination criteria = end time
+end
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 120
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-50ma-lbfgs-depth-profile-regularized-rms-fixed-50kyr-12h-576/output/optimization_state
+    set Resume optimization state = false
+  end
+
+  subsection Time dependent
+    # Reverse-consumed records are reclaimed only after their dependencies
+    # have been discharged; this caps storage to one live trajectory archive.
+    set Trajectory cleanup policy = safe incremental
+  end
+end

@@ -162,6 +162,14 @@ namespace aspect
             const LinearAlgebra::BlockVector &state,
             const std::size_t reverse_cache_size) const;
 
+          /**
+           * Emit a collective MPI memory summary reporting VmHWM (max per rank
+           * and sum of per-rank peaks), simultaneous VmRSS (max per rank and
+           * aggregate sum), and VmPeak (max per rank).
+           */
+          void
+          report_benchmark_memory(const std::string &stage) const;
+
         private:
           bool output_memory_checkpoints = false;
           bool output_terminal_seed_diagnostics = false;

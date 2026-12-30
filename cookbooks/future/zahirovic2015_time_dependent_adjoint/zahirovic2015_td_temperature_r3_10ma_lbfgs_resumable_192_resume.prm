@@ -1,0 +1,7 @@
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_resumable_192.prm
+
+subsection Adjoint
+  subsection Optimization
+    set Resume optimization state = true
+  end
+end

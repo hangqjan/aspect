@@ -228,7 +228,7 @@ namespace aspect
                   return sine ? c.sine(index) : c.cosine(index);
                 };
                 const std::array<double, 4> rhs = {{
-                    -component(in.surface_reduced_stress), component(in.cmb_reduced_stress),
+                    component(in.surface_reduced_stress), -component(in.cmb_reduced_stress),
                     gamma * component(in.density_moments.at_surface), gamma * component(in.density_moments.at_cmb)
                   }
                 };
@@ -373,10 +373,13 @@ namespace aspect
                 store(out.surface_geoid, z[2]);
                 store(out.cmb_geoid, z[3]);
 
-                // Reverse the exact forward RHS construction
-                // b=[-tau_s, tau_c, gamma*M_s, gamma*M_c]^T.
-                store(out.rhs_seeds.surface_reduced_stress, -z[0]);
-                store(out.rhs_seeds.cmb_reduced_stress, z[1]);
+                // Reverse the exact forward RHS construction. This uses the
+                // same convention as DynamicTopography: tau_s/(Delta_rho_s g)
+                // and tau_c/((rho_m-rho_below) g) are the outward surface
+                // and CMB deflections, respectively.
+                // b=[tau_s, -tau_c, gamma*M_s, gamma*M_c]^T.
+                store(out.rhs_seeds.surface_reduced_stress, z[0]);
+                store(out.rhs_seeds.cmb_reduced_stress, -z[1]);
                 store(out.rhs_seeds.surface_density_moment, gamma * z[2]);
                 store(out.rhs_seeds.cmb_density_moment, gamma * z[3]);
               }
@@ -467,6 +470,8 @@ namespace aspect
                                              const unsigned int min_degree, const unsigned int max_degree,
                                              const double outer_radius, const double inner_radius)
     {
+      TimerOutput::Scope timer(access.get_computing_timer(),
+                               "Self-gravity: volume density-moment projection");
       AssertThrow(dim == 3 && min_degree >= 2 && min_degree <= max_degree,
                   ExcMessage("Self-gravity density moments require 3D and l_min >= 2."));
       SelfGravitatingDensityMoments result;
@@ -487,34 +492,53 @@ namespace aspect
       // while at the CMB,
       //   M^c_lm = integral rho r_c^l/r^(l+1) Y_lm dV.
       // The real and imaginary parts returned by the utility are stored as
-      // cosine and sine coefficients. Cells are integrated only on their
-      // owning rank, so each coefficient is a local partial integral here.
-      for (unsigned int l = min_degree; l <= max_degree; ++l)
-        for (unsigned int m = 0; m <= l; ++m)
+      // cosine and sine coefficients. Keep the local coefficient arrays and
+      // make cells the outer loop: geometry, material inputs, and density are
+      // independent of (l,m), whereas the prior mode-first ordering evaluated
+      // the material model once per harmonic mode on every cell.
+      std::vector<double> top_cosine(result.at_surface.size(), 0.0);
+      std::vector<double> top_sine(result.at_surface.size(), 0.0);
+      std::vector<double> bottom_cosine(result.at_cmb.size(), 0.0);
+      std::vector<double> bottom_sine(result.at_cmb.size(), 0.0);
+      const RealSphericalHarmonicEvaluator harmonic_evaluator(max_degree);
+      std::vector<double> cos_y, sin_y;
+      const double inv_outer = 1.0 / outer_radius;
+      const unsigned int min_flat = RealSphericalHarmonicEvaluator::flat_index(min_degree, 0);
+      for (const auto &cell : access.get_dof_handler().active_cell_iterators())
+        if (cell->is_locally_owned())
           {
-            double top_cos=0., top_sin=0., bottom_cos=0., bottom_sin=0.;
-            for (const auto &cell : access.get_dof_handler().active_cell_iterators()) if (cell->is_locally_owned())
-                {
-                  values.reinit(cell);
-                  material_input.reinit(values, cell, access.introspection(), access.get_solution());
-                  access.get_material_model().evaluate(material_input, material_output);
-                  for (unsigned int q=0; q<quadrature.size(); ++q)
-                    {
-                      const auto spherical=Utilities::Coordinates::cartesian_to_spherical_coordinates(material_input.position[q]);
-                      const auto y=Utilities::real_spherical_harmonic(l,m,spherical[2],spherical[1]);
-                      const double r=material_input.position[q].norm();
-                      const double w=material_output.densities[q]*values.JxW(q);
-                      top_cos += w*std::pow(r,l)/std::pow(outer_radius,l+1)*y.first;
-                      top_sin += w*std::pow(r,l)/std::pow(outer_radius,l+1)*y.second;
-                      bottom_cos += w*std::pow(inner_radius,l)/std::pow(r,l+1)*y.first;
-                      bottom_sin += w*std::pow(inner_radius,l)/std::pow(r,l+1)*y.second;
-                    }
-                }
-            const unsigned int index = result.at_surface.coefficient_index(l, m);
-            result.at_surface.cosine(index) = top_cos;
-            result.at_surface.sine(index) = top_sin;
-            result.at_cmb.cosine(index) = bottom_cos;
-            result.at_cmb.sine(index) = bottom_sin;
+            values.reinit(cell);
+            material_input.reinit(values, cell, access.introspection(), access.get_solution());
+            access.get_material_model().evaluate(material_input, material_output);
+            for (unsigned int q = 0; q < quadrature.size(); ++q)
+              {
+                const Point<dim> &pos = material_input.position[q];
+                const double radius = pos.norm();
+                harmonic_evaluator.evaluate_cartesian(pos[0], pos[1], pos[2],
+                                                      radius, cos_y, sin_y);
+                const double density_weight = material_output.densities[q] * values.JxW(q);
+                const double inv_r = 1.0 / radius;
+                const double r_over_outer = radius * inv_outer;
+                const double inner_over_r = inner_radius * inv_r;
+                double w_surface = density_weight * std::pow(r_over_outer, static_cast<int>(min_degree)) * inv_outer;
+                double w_cmb = density_weight * std::pow(inner_over_r, static_cast<int>(min_degree)) * inv_r;
+                for (unsigned int degree = min_degree; degree <= max_degree; ++degree)
+                  {
+                    const unsigned int flat_base = RealSphericalHarmonicEvaluator::flat_index(degree, 0);
+                    const unsigned int out_base = flat_base - min_flat;
+                    for (unsigned int order = 0; order <= degree; ++order)
+                      {
+                        const double yc = cos_y[flat_base + order];
+                        const double ys = sin_y[flat_base + order];
+                        top_cosine[out_base + order] += w_surface * yc;
+                        top_sine[out_base + order] += w_surface * ys;
+                        bottom_cosine[out_base + order] += w_cmb * yc;
+                        bottom_sine[out_base + order] += w_cmb * ys;
+                      }
+                    w_surface *= r_over_outer;
+                    w_cmb *= inner_over_r;
+                  }
+              }
           }
       std::vector<double> surface_cosine(result.at_surface.size());
       std::vector<double> surface_sine(result.at_surface.size());
@@ -524,13 +548,13 @@ namespace aspect
       // Convert the rank-local cell integrals into replicated spectral input
       // for the small dense operator. All ranks then execute identical 4x4
       // solves, avoiding ownership-dependent coefficient values.
-      Utilities::MPI::sum(result.at_surface.cosine_coefficients(),
+      Utilities::MPI::sum(top_cosine,
                           access.get_mpi_communicator(), surface_cosine);
-      Utilities::MPI::sum(result.at_surface.sine_coefficients(),
+      Utilities::MPI::sum(top_sine,
                           access.get_mpi_communicator(), surface_sine);
-      Utilities::MPI::sum(result.at_cmb.cosine_coefficients(),
+      Utilities::MPI::sum(bottom_cosine,
                           access.get_mpi_communicator(), cmb_cosine);
-      Utilities::MPI::sum(result.at_cmb.sine_coefficients(),
+      Utilities::MPI::sum(bottom_sine,
                           access.get_mpi_communicator(), cmb_sine);
       result.at_surface.set_coefficients(surface_cosine, surface_sine);
       result.at_cmb.set_coefficients(cmb_cosine, cmb_sine);

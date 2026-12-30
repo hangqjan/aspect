@@ -25,6 +25,7 @@
 
 #include <deal.II/lac/affine_constraints.h>
 
+#include <memory>
 #include <string>
 
 namespace aspect
@@ -53,6 +54,16 @@ namespace aspect
         {
           Assert(vector != nullptr, ExcInternalError());
           return *vector;
+        }
+
+        /**
+         * Retarget this transient reference after a replay view has
+         * materialized a derived state such as the BDF2 extrapolation.
+         */
+        void
+        rebind(const LinearAlgebra::BlockVector &reference)
+        {
+          vector = &reference;
         }
 
       private:
@@ -101,7 +112,9 @@ namespace aspect
      * - solution is the converged state q_n.
      * - old_solution is q_{n-1}, i.e. the state used in BDF history terms.
      * - old_old_solution is q_{n-2}; it is only active for BDF2 steps.
-     * - advection_linearization_point is reconstructed from q_{n-1}.
+     * - advection_linearization_point is the same BDF startup/extrapolated
+     *   field that the forward advection assembly used: q_{n-1} for the
+     *   first two states and the variable-step BDF2 extrapolation thereafter.
      * - stokes_linearization_point is reconstructed from q_n under the v1
      *   T,C-dependent Picard Stokes restrictions.
      *
@@ -139,6 +152,13 @@ namespace aspect
         TrajectoryVectorReference solution;
         TrajectoryVectorReference old_solution;
         TrajectoryVectorReference old_old_solution;
+
+        /**
+         * Own the derived BDF2 extrapolation only when one is needed. A shared
+         * allocation keeps references valid if this lightweight view is moved
+         * while returning it from trajectory reconstruction.
+         */
+        std::shared_ptr<LinearAlgebra::BlockVector> owned_advection_linearization_point;
         TrajectoryVectorReference advection_linearization_point;
         TrajectoryVectorReference stokes_linearization_point;
 

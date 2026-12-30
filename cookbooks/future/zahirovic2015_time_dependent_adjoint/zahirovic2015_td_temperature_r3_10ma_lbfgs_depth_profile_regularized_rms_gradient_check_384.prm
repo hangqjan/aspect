@@ -1,0 +1,21 @@
+# Non-mutating directional-derivative qualification at the generation-74
+# regularized RMS optimum. Maximum iterations is zero: the run evaluates the
+# restored point and its finite Taylor perturbations but does not optimize it.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_depth_profile_regularized_384.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-rms-gradient-check-384/output
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 0
+    set Output verbosity = 1
+    set Trust-region diagnostics verbosity = 0
+    # Test 0.5, 0.25, 0.125, 0.0625, and 0.03125 K RMS perturbations along
+    # the normalized negative adjoint gradient. This is well above the
+    # ~3e-5 objective noise observed at the stalled line-search scale.
+    set Directional derivative check initial RMS step = 0.5
+    set Directional derivative check levels = 5
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-rms-gradient-check-384/output/optimization_state
+    set Resume optimization state = true
+  end
+end

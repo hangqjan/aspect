@@ -185,8 +185,10 @@ namespace aspect
       // operator: the transpose must use the same globally selected extrema
       // on every rank.
 
-      FEValues<dim> fe_values(this->get_mapping(),
-                              this->get_fe(),
+      // Match Simulator::get_entropy_variation(), which constructs FEValues
+      // with the default Q1 mapping. Using a different mapping here shifts
+      // both global_area and the selected extremum active set on curved shells.
+      FEValues<dim> fe_values(this->get_fe(),
                               quadrature_formula,
                               update_values |
                               update_JxW_values);
@@ -250,6 +252,47 @@ namespace aspect
                           std::abs(global_max_entropy)
                          });
 
+      // Count how many quadrature points tie on the selected global extremum
+      // plateau so the scalar seed is split evenly across the active set
+      // rather than multiplied by its cardinality (which can be O(10^4) on
+      // isothermal or radially symmetric spherical-shell boundaries).
+      unsigned int local_min_entropy_count = 0;
+      unsigned int local_max_entropy_count = 0;
+      for (const auto &cell : this->get_dof_handler().active_cell_iterators())
+        if (cell->is_locally_owned())
+          {
+            fe_values.reinit(cell);
+            fe_values[field_extractor].get_function_values(simulator->old_solution,
+                                                           old_field_values);
+            fe_values[field_extractor].get_function_values(simulator->old_old_solution,
+                                                           old_old_field_values);
+            for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
+              {
+                const double field_history =
+                  0.5 * (old_field_values[q] + old_old_field_values[q]);
+                const double entropy =
+                  (field_history - average_field) * (field_history - average_field);
+                if (upper_branch
+                    && std::abs(entropy - global_max_entropy) <= extremum_tolerance)
+                  ++local_max_entropy_count;
+                if (!upper_branch
+                    && std::abs(entropy - global_min_entropy) <= extremum_tolerance)
+                  ++local_min_entropy_count;
+              }
+          }
+      const unsigned int global_min_entropy_count =
+        Utilities::MPI::sum(local_min_entropy_count, this->get_mpi_communicator());
+      const unsigned int global_max_entropy_count =
+        Utilities::MPI::sum(local_max_entropy_count, this->get_mpi_communicator());
+      const double bar_max_entropy_per_point =
+        (upper_branch && global_max_entropy_count > 0)
+        ? bar_max_entropy / static_cast<double>(global_max_entropy_count)
+        : 0.0;
+      const double bar_min_entropy_per_point =
+        (!upper_branch && global_min_entropy_count > 0)
+        ? bar_min_entropy / static_cast<double>(global_min_entropy_count)
+        : 0.0;
+
       Vector<double> local_previous(dofs_per_cell);
       Vector<double> local_previous_previous(dofs_per_cell);
       double local_bar_average_field = 0.0;
@@ -275,17 +318,17 @@ namespace aspect
 
                 // <E> is a volume average, so its transpose distributes the
                 // scalar seed as JxW/|Omega|. The seed of a global extremum is
-                // placed at all quadrature points in its tolerance-defined
-                // active set. This mirrors the forward quadrature sampling;
-                // it is not a derivative of the continuous pointwise max.
+                // split evenly across all quadrature points in its tolerance-
+                // defined active set so a symmetric plateau acts as one
+                // global extremum.
                 double bar_entropy =
                   bar_average_entropy * fe_values.JxW(q) / global_area;
                 if (upper_branch
                     && std::abs(entropy - global_max_entropy) <= extremum_tolerance)
-                  bar_entropy += bar_max_entropy;
+                  bar_entropy += bar_max_entropy_per_point;
                 if (!upper_branch
                     && std::abs(entropy - global_min_entropy) <= extremum_tolerance)
-                  bar_entropy += bar_min_entropy;
+                  bar_entropy += bar_min_entropy_per_point;
 
                 // E=(q_h-q_avg)^2 gives
                 //   bar(q_h)   =  2(q_h-q_avg) bar(E),
@@ -542,6 +585,77 @@ namespace aspect
       if (Utilities::MPI::max(locally_active_seed ? 1 : 0,
                               this->get_mpi_communicator()) == 0)
         return;
+
+      // Keep the nonlocal assembly state of this operator separate from the
+      // three persistent reverse-history slots. Those slots rotate between
+      // reverse steps, while the entropy-viscosity active set (and hence the
+      // set of off-processor constrained DoFs) can change at every step.
+      // Reusing an Epetra_FEVector for both patterns can force Epetra to
+      // rebuild its exporter during GlobalAssemble(). On large MPI runs that
+      // rebuild has been observed to deadlock in ComputeRecvs_(). Assemble
+      // this operator into fresh, owned-only accumulators instead, compress
+      // each once, and merge their owned entries into the persistent slots
+      // after all collective communication is complete.
+      const auto initialize_accumulator = [](LinearAlgebra::BlockVector &vector,
+                                             const LinearAlgebra::BlockVector &prototype)
+      {
+        // The diagnostics intentionally pass a locally-relevant vector,
+        // whereas the production reverse sweep passes an owned-only one.
+        // Copy the exact block maps from the destination rather than assuming
+        // the system partitioning, so the subsequent owned-entry merge is
+        // valid for both callers.
+        vector = prototype;
+        vector = 0.0;
+      };
+
+      LinearAlgebra::BlockVector estimator_previous_field_adjoint;
+      LinearAlgebra::BlockVector estimator_previous_stokes_adjoint_rhs;
+      initialize_accumulator(estimator_previous_field_adjoint, previous_field_adjoint);
+      initialize_accumulator(estimator_previous_stokes_adjoint_rhs,
+                             previous_stokes_adjoint_rhs);
+
+      LinearAlgebra::BlockVector estimator_previous_previous_field_adjoint;
+      LinearAlgebra::BlockVector estimator_previous_previous_stokes_adjoint_rhs;
+      if (snapshot.timestep_number > 1)
+        {
+          AssertThrow(previous_previous_field_adjoint != nullptr
+                      && previous_previous_stokes_adjoint_rhs != nullptr,
+                      ExcInternalError());
+          initialize_accumulator(estimator_previous_previous_field_adjoint,
+                                 *previous_previous_field_adjoint);
+          initialize_accumulator(estimator_previous_previous_stokes_adjoint_rhs,
+                                 *previous_previous_stokes_adjoint_rhs);
+        }
+
+      std::vector<LinearAlgebra::BlockVector> estimator_previous_composition_adjoints;
+      std::vector<LinearAlgebra::BlockVector> estimator_previous_previous_composition_adjoints;
+      if (previous_composition_adjoints != nullptr)
+        {
+          estimator_previous_composition_adjoints.resize(previous_composition_adjoints->size());
+          for (unsigned int c = 0; c < estimator_previous_composition_adjoints.size(); ++c)
+            initialize_accumulator(estimator_previous_composition_adjoints[c],
+                                   (*previous_composition_adjoints)[c]);
+        }
+      if (snapshot.timestep_number > 1
+          && previous_previous_composition_adjoints != nullptr)
+        {
+          estimator_previous_previous_composition_adjoints.resize(
+            previous_previous_composition_adjoints->size());
+          for (unsigned int c = 0;
+               c < estimator_previous_previous_composition_adjoints.size();
+               ++c)
+            initialize_accumulator(estimator_previous_previous_composition_adjoints[c],
+                                   (*previous_previous_composition_adjoints)[c]);
+        }
+
+      std::vector<LinearAlgebra::BlockVector> *const estimator_previous_composition_ptr =
+        previous_composition_adjoints == nullptr
+        ? nullptr
+        : &estimator_previous_composition_adjoints;
+      std::vector<LinearAlgebra::BlockVector> *const estimator_previous_previous_composition_ptr =
+        previous_previous_composition_adjoints == nullptr
+        ? nullptr
+        : &estimator_previous_previous_composition_adjoints;
 
       const unsigned int stabilization_alpha =
         this->get_parameters().stabilization_alpha;
@@ -844,10 +958,10 @@ namespace aspect
                 bar_in,
                 0.5,
                 0.5,
-                previous_field_adjoint,
-                use_bdf2_scheme ? previous_previous_field_adjoint : nullptr,
-                previous_composition_adjoints,
-                use_bdf2_scheme ? previous_previous_composition_adjoints : nullptr);
+                estimator_previous_field_adjoint,
+                use_bdf2_scheme ? &estimator_previous_previous_field_adjoint : nullptr,
+                estimator_previous_composition_ptr,
+                use_bdf2_scheme ? estimator_previous_previous_composition_ptr : nullptr);
             };
 
             for (unsigned int q = 0; q < fe_values.n_quadrature_points; ++q)
@@ -935,7 +1049,13 @@ namespace aspect
             if (std::abs(global_max_velocity) < 1e-50)
               continue;
 
-            if (snapshot.timestep_number <= 1
+            const bool force_maximum_viscosity =
+              advection_field.is_temperature()
+              && ((this->get_parameters().use_first_order_boundary_entropy_viscosity
+                   && cell->at_boundary())
+                  || this->get_parameters().stabilization_c_R[advection_field.field_index()] >= 1e9);
+            if (force_maximum_viscosity
+                || snapshot.timestep_number <= 1
                 || (stabilization_alpha == 2
                     && std::abs(global_entropy_variation) < 1e-50)
                 || std::abs(global_field_variation) < 1e-50)
@@ -1148,37 +1268,34 @@ namespace aspect
 
             this->get_current_constraints().distribute_local_to_global(local_previous_field,
                                                                        local_dof_indices,
-                                                                       previous_field_adjoint);
+                                                                       estimator_previous_field_adjoint);
             this->get_current_constraints().distribute_local_to_global(local_previous_stokes,
                                                                        local_dof_indices,
-                                                                       previous_stokes_adjoint_rhs);
+                                                                       estimator_previous_stokes_adjoint_rhs);
 
             if (snapshot.timestep_number > 1)
               {
-                AssertThrow(previous_previous_field_adjoint != nullptr &&
-                            previous_previous_stokes_adjoint_rhs != nullptr,
-                            ExcInternalError());
                 this->get_current_constraints().distribute_local_to_global(local_previous_previous_field,
                                                                            local_dof_indices,
-                                                                           *previous_previous_field_adjoint);
+                                                                           estimator_previous_previous_field_adjoint);
                 this->get_current_constraints().distribute_local_to_global(local_previous_previous_stokes,
                                                                            local_dof_indices,
-                                                                           *previous_previous_stokes_adjoint_rhs);
+                                                                           estimator_previous_previous_stokes_adjoint_rhs);
               }
           }
 
-      previous_field_adjoint.compress(VectorOperation::add);
-      previous_stokes_adjoint_rhs.compress(VectorOperation::add);
-      if (previous_composition_adjoints != nullptr)
-        for (auto &composition_adjoint : *previous_composition_adjoints)
+      estimator_previous_field_adjoint.compress(VectorOperation::add);
+      estimator_previous_stokes_adjoint_rhs.compress(VectorOperation::add);
+      if (estimator_previous_composition_ptr != nullptr)
+        for (auto &composition_adjoint : *estimator_previous_composition_ptr)
           composition_adjoint.compress(VectorOperation::add);
 
       if (snapshot.timestep_number > 1)
         {
-          previous_previous_field_adjoint->compress(VectorOperation::add);
-          previous_previous_stokes_adjoint_rhs->compress(VectorOperation::add);
-          if (previous_previous_composition_adjoints != nullptr)
-            for (auto &composition_adjoint : *previous_previous_composition_adjoints)
+          estimator_previous_previous_field_adjoint.compress(VectorOperation::add);
+          estimator_previous_previous_stokes_adjoint_rhs.compress(VectorOperation::add);
+          if (estimator_previous_previous_composition_ptr != nullptr)
+            for (auto &composition_adjoint : *estimator_previous_previous_composition_ptr)
               composition_adjoint.compress(VectorOperation::add);
         }
 
@@ -1199,13 +1316,39 @@ namespace aspect
           add_global_entropy_variation_transpose(advection_field,
                                                  bar_global_entropy_variation,
                                                  bar_average_field,
-                                                 previous_field_adjoint,
-                                                 previous_previous_field_adjoint);
+                                                 estimator_previous_field_adjoint,
+                                                 snapshot.timestep_number > 1
+                                                 ? &estimator_previous_previous_field_adjoint
+                                                 : nullptr);
           add_extrapolated_field_average_transpose(advection_field,
                                                    snapshot,
                                                    bar_average_field,
-                                                   previous_field_adjoint,
-                                                   previous_previous_field_adjoint);
+                                                   estimator_previous_field_adjoint,
+                                                   snapshot.timestep_number > 1
+                                                   ? &estimator_previous_previous_field_adjoint
+                                                   : nullptr);
+        }
+
+      // All temporaries have completed their collective export. The block
+      // vector additions below are owned-entry operations, so no additional
+      // Epetra exporter is created for the rotating reverse-history vectors.
+      previous_field_adjoint += estimator_previous_field_adjoint;
+      previous_stokes_adjoint_rhs += estimator_previous_stokes_adjoint_rhs;
+      if (previous_composition_adjoints != nullptr)
+        for (unsigned int c = 0; c < previous_composition_adjoints->size(); ++c)
+          (*previous_composition_adjoints)[c] += estimator_previous_composition_adjoints[c];
+
+      if (snapshot.timestep_number > 1)
+        {
+          AssertThrow(previous_previous_field_adjoint != nullptr &&
+                      previous_previous_stokes_adjoint_rhs != nullptr,
+                      ExcInternalError());
+          *previous_previous_field_adjoint += estimator_previous_previous_field_adjoint;
+          *previous_previous_stokes_adjoint_rhs += estimator_previous_previous_stokes_adjoint_rhs;
+          if (previous_previous_composition_adjoints != nullptr)
+            for (unsigned int c = 0; c < previous_previous_composition_adjoints->size(); ++c)
+              (*previous_previous_composition_adjoints)[c] +=
+                estimator_previous_previous_composition_adjoints[c];
         }
     }
   }

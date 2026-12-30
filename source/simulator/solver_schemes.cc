@@ -802,7 +802,14 @@ namespace aspect
     Assert (adjoint_manager != nullptr,
             ExcInternalError());
 
-    adjoint_manager->solve_instantaneous_stokes();
+    if (adjoint_manager->joint_density_viscosity_optimization_enabled())
+      adjoint_manager->run_joint_density_viscosity_optimization();
+    else if (adjoint_manager->layered_viscosity_optimization_enabled())
+      adjoint_manager->run_layered_viscosity_optimization();
+    else if (adjoint_manager->density_field_optimization_enabled())
+      adjoint_manager->run_density_field_optimization();
+    else
+      adjoint_manager->solve_instantaneous_stokes();
   }
 
 

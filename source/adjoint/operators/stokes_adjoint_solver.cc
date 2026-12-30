@@ -10,6 +10,7 @@
 */
 
 #include <aspect/adjoint/operators/boundary_conditions.h>
+#include <aspect/adjoint/core/manager.h>
 #include <aspect/adjoint/core/simulator_state.h>
 #include <aspect/adjoint/operators/stokes_adjoint_solver.h>
 #include <aspect/simulator.h>
@@ -32,7 +33,8 @@ namespace aspect
     void
     StokesAdjointSolver<dim>::solve(
       const LinearAlgebra::BlockVector &right_hand_side,
-      LinearAlgebra::BlockVector &adjoint_solution)
+      LinearAlgebra::BlockVector &adjoint_solution,
+      const LinearAlgebra::BlockVector *initial_guess)
     {
       // Under the supported incompressible formulation the linearized mixed
       // Stokes operator has the saddle-point form
@@ -75,16 +77,63 @@ namespace aspect
 
       // Advected fields remain at the forward state, preserving eta(T,C) and
       // rho(T,C) at the primal linearization point. Only the Stokes trial
-      // blocks are cleared to form a zero adjoint initial guess; changing T or
-      // C here would solve a different transpose operator.
-      simulator.current_linearization_point.block(velocity_block) = 0.0;
-      simulator.current_linearization_point.block(pressure_block) = 0.0;
+      // blocks are replaced by either the supplied warm-start adjoint guess
+      // (e.g., from the previous reverse time step) or zero; changing T or C
+      // here would solve a different transpose operator.
+      if (initial_guess != nullptr
+          && initial_guess->n_blocks() > std::max(velocity_block, pressure_block)
+          && initial_guess->block(velocity_block).size()
+          == simulator.current_linearization_point.block(velocity_block).size()
+          && initial_guess->block(pressure_block).size()
+          == simulator.current_linearization_point.block(pressure_block).size())
+        {
+          LinearAlgebra::BlockVector warm_guess(
+            this->introspection().index_sets.system_partitioning,
+            this->get_mpi_communicator());
+          warm_guess.block(velocity_block) = initial_guess->block(velocity_block);
+          warm_guess.block(pressure_block) = initial_guess->block(pressure_block);
+          simulator.current_constraints.set_zero(warm_guess);
+          simulator.current_linearization_point.block(velocity_block) =
+            warm_guess.block(velocity_block);
+          simulator.current_linearization_point.block(pressure_block) =
+            warm_guess.block(pressure_block);
+        }
+      else
+        {
+          simulator.current_linearization_point.block(velocity_block) = 0.0;
+          simulator.current_linearization_point.block(pressure_block) = 0.0;
+        }
       simulator.solution.block(velocity_block) = 0.0;
       simulator.solution.block(pressure_block) = 0.0;
 
       // The adjoint pressure has its own gauge. A forward normalization offset
       // would otherwise contaminate a zero adjoint initial guess.
       simulator.last_pressure_normalization_adjustment = 0.0;
+
+      // Honor an optional independent adjoint Stokes linear solver tolerance
+      // (used by solver-tolerance trade-off studies) and restore the forward
+      // tolerance on both normal return and exception paths.
+      struct ScopedStokesTolerance
+      {
+        double &target;
+        double saved;
+        ScopedStokesTolerance(double &t, const double override_value)
+          : target(t), saved(t)
+        {
+          if (override_value > 0.0)
+            target = override_value;
+        }
+        ~ScopedStokesTolerance()
+        {
+          target = saved;
+        }
+      };
+      const double adjoint_tolerance =
+        simulator.get_adjoint_manager().adjoint_stokes_linear_solver_tolerance();
+      ScopedStokesTolerance scoped_tolerance(
+        simulator.parameters.linear_stokes_solver_tolerance,
+        adjoint_tolerance);
+
       simulator.solve_stokes(solver_solution);
 
       // The Simulator solve uses a locally relevant vector because pressure

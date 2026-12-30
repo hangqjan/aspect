@@ -1,0 +1,31 @@
+# Multi-rank regression for rotating BDF2 adjoint history with an active,
+# time-varying entropy-viscosity set. The five forward steps produce at least
+# three BDF2 reverse transitions, which exercises reuse of all three history
+# slots after the artificial-viscosity transpose has scattered nonlocal DoFs.
+
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/adjoint_time_dependent_temperature_advection_dominated.prm
+
+set Output directory = output-adjoint-ev-mpi-bdf2
+
+subsection Mesh refinement
+  # 4,096 active cells leave every rank work to do in the 96-rank regression.
+  set Initial global refinement = 6
+end
+
+subsection Termination criteria
+  set End step = 5
+end
+
+subsection Adjoint
+  subsection Diagnostics
+    # The individual transpose tests are already covered by the unit/short MPI
+    # regressions.  This job isolates the production reverse loop and its
+    # rotating BDF2 history vectors.
+    set Run transposed advection constraint test = false
+    set Run artificial viscosity coefficient seed test = false
+    set Run artificial viscosity estimator transpose test = false
+    set Run local entropy residual transpose test = false
+    set Run global entropy denominator scalar test = false
+    set Run global entropy variation transpose test = false
+  end
+end

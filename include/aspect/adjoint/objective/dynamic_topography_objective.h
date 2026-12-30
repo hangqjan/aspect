@@ -25,6 +25,10 @@
 #include <aspect/utilities.h>
 
 #include <deal.II/base/parsed_function.h>
+#include <deal.II/dofs/dof_handler.h>
+
+#include <string>
+#include <vector>
 
 namespace aspect
 {
@@ -112,6 +116,33 @@ namespace aspect
                                          double &top_area,
                                          double &surface_pressure_weight) const;
 
+        /** Read and locate the configured discrete surface observations. */
+        void
+        initialize_point_data_observations() const;
+
+        /** Return the locally owned point-observation predictions. */
+        std::vector<double>
+        point_data_predictions() const;
+
+        /**
+         * Compute the point-data objective value and exact per-observation
+         * adjoint seeds (supporting diagonal or spatially correlated covariance
+         * C = D R(L) D and independent per-domain datum removal).
+         */
+        double
+        compute_point_data_misfit_and_seeds(const std::vector<double> &predictions,
+                                            std::vector<double> &local_seeds) const;
+
+        /** Evaluate the discrete point-data objective. */
+        double
+        evaluate_point_data() const;
+
+        /** Assemble the exact point-interpolation transpose into the CBF field. */
+        void
+        assemble_point_data_seed(LinearAlgebra::BlockVector &topography_adjoint,
+                                 double &top_area,
+                                 double &surface_pressure_weight) const;
+
         /**
          * Return the prescribed target dynamic topography at @p position.
          */
@@ -133,6 +164,57 @@ namespace aspect
          * evaluated.
          */
         Utilities::Coordinates::CoordinateSystem target_coordinate_system;
+
+        struct PointDataRecord
+        {
+          double longitude_degrees;
+          double latitude_degrees;
+          double target;
+          double uncertainty;
+          unsigned int domain_id;
+        };
+
+        struct LocalPointDataRecord
+        {
+          typename DoFHandler<dim>::active_cell_iterator cell;
+          Point<dim> unit_point;
+          Point<dim> position;
+          double target;
+          double uncertainty;
+          double area;
+          unsigned int global_index;
+          unsigned int domain_id;
+        };
+
+        struct PointDataDomain
+        {
+          unsigned int domain_id;
+          double correlation_length_degrees;
+          double weight;
+          double observed_area;
+          std::vector<unsigned int> global_indices;
+          std::vector<double> inv_diag_scale;
+          std::vector<double> cholesky_R;
+          std::vector<double> c_inv_ones;
+          double ones_c_inv_ones;
+        };
+
+        /** Parsed rows from a longitude/latitude/value/uncertainty point table. */
+        std::vector<PointDataRecord> point_data_records;
+
+        /** File and statistical policy for the point-data target model. */
+        std::string point_data_file;
+        double point_data_bin_width_degrees;
+        double point_data_uncertainty_floor;
+        bool remove_point_data_weighted_residual_mean;
+        std::vector<double> point_data_correlation_lengths_degrees;
+        std::vector<double> point_data_domain_weights;
+
+        /** Lazily located records owned by this MPI rank. */
+        mutable bool point_data_initialized;
+        mutable std::vector<LocalPointDataRecord> local_point_data_records;
+        mutable std::vector<PointDataDomain> point_data_domains;
+        mutable double point_data_observed_area;
     };
   }
 }

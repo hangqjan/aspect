@@ -1,0 +1,39 @@
+# Production r=3, 10 Ma initial-temperature optimization from the original
+# depth-profile initial condition. This deliberately does not read either the
+# tomography-initial experiment or a previous optimization state.
+#
+# The time grid is fixed at 10 kyr. The current discrete temperature adjoint
+# differentiates this fixed grid, but does not differentiate a CFL controller;
+# using a prescribed grid is therefore required for a consistent optimizer.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_depth_profile_regularized_384.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-rms-fixed-dt-12h-384/output
+set Resume computation = false
+set End time = 10e6
+
+subsection Time stepping
+  set List of model names = function
+  subsection Function
+    set Variable names = time
+    set Function expression = 10e3
+  end
+end
+
+subsection Termination criteria
+  set Termination criteria = end time
+end
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 120
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-rms-fixed-dt-12h-384/output/optimization_state
+    set Resume optimization state = false
+  end
+
+  subsection Time dependent
+    # Keep a restart-safe reverse checkpoint, while reclaiming each trajectory
+    # segment after its committed transpose step. This bounds scratch use to
+    # one forward trajectory instead of accumulating every line-search trial.
+    set Trajectory cleanup policy = safe incremental
+  end
+end

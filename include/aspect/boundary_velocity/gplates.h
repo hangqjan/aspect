@@ -197,6 +197,14 @@ namespace aspect
         update () override;
 
         /**
+         * Reload the pair of files that brackets the current simulator time.
+         * This is needed when an adjoint control evaluation restores time to an
+         * earlier value than a preceding forward trajectory.
+         */
+        void
+        reset_runtime_state_for_new_evaluation () override;
+
+        /**
          * Declare the parameters this class takes through input files.
          */
         static

@@ -62,10 +62,12 @@ namespace aspect
     void
     Manager<dim>::solve_stokes_adjoint_from_rhs(
       const LinearAlgebra::BlockVector &right_hand_side,
-      LinearAlgebra::BlockVector &adjoint_solution)
+      LinearAlgebra::BlockVector &adjoint_solution,
+      const LinearAlgebra::BlockVector *initial_guess)
     {
       StokesAdjointSolver<dim>(*simulator).solve(right_hand_side,
-                                                 adjoint_solution);
+                                                 adjoint_solution,
+                                                 initial_guess);
     }
 
 
@@ -209,27 +211,20 @@ namespace aspect
 
 
     template <int dim>
-    void
-    Manager<dim>::add_stokes_field_transpose(const AdvectionField &advection_field,
-                                             const ForwardStateView<dim> &snapshot,
-                                             const LinearAlgebra::BlockVector &stokes_adjoint_rhs,
-                                             LinearAlgebra::BlockVector &field_adjoint)
+    bool
+    Manager<dim>::solve_stokes_adjoint_at_snapshot(
+      const ForwardStateView<dim> &snapshot,
+      const LinearAlgebra::BlockVector &stokes_adjoint_rhs,
+      LinearAlgebra::BlockVector &stokes_adjoint_solution,
+      const LinearAlgebra::BlockVector *initial_guess,
+      const bool reuse_matrix_free_stokes_operator)
     {
-      // At time n the quasi-static Stokes equation S_n(u_n,p_n;q_n)=0 depends
-      // on the advected field q_n through rho and eta. Given a Stokes RHS seed
-      // accumulated from later advection steps, solve
-      //
-      //   (partial S_n/partial[u,p])^T psi_n = bar([u,p]_n)
-      //
-      // and then add -(partial S_n/partial q_n)^T psi_n to bar(q_n). The
-      // zero-velocity test avoids rebuilding an operator for an empty edge in
-      // the reverse graph.
       const unsigned int velocity_block_index =
         this->introspection().block_indices.velocities;
 
       if (stokes_adjoint_rhs.block(velocity_block_index).l2_norm()
           <= std::numeric_limits<double>::min())
-        return;
+        return false;
 
       ScopedSimulatorState<dim> simulator_state(*simulator);
 
@@ -246,41 +241,65 @@ namespace aspect
 
       // Matrix-free Stokes preconditioners must be built with the primal
       // constraint topology: homogeneous adjoint constraints leave some
-      // eliminated mass-matrix diagonal entries at zero. This is also the
-      // topology used by the uninterrupted forward path whose preconditioner
-      // was previously reused by the adjoint solve.
+      // eliminated mass-matrix diagonal entries at zero.
       simulator->current_constraints.copy_from(snapshot.constraints);
-      // This scalar is intentionally runtime-only. The normal forward Stokes
-      // path computes it immediately before every assembly; a cold adjoint
-      // resume skips that path and therefore retains the constructor's NaN.
-      // Recompute it from this restored primal snapshot, rather than storing
-      // any solver or matrix-free state in the checkpoint.
       simulator->pressure_scaling = simulator->compute_pressure_scaling_factor();
-      simulator->rebuild_stokes_matrix = true;
-      simulator->rebuild_stokes_preconditioner = true;
-      simulator->assemble_stokes_system();
 
-      // Preconditioner data may depend on constrained block diagonals and the
-      // pressure scaling but not on the adjoint RHS. Build it once from the
-      // restored primal topology before replacing constraints by their
-      // homogeneous adjoint form.
       if (simulator->stokes_matrix_free)
-        simulator->stokes_matrix_free->build_preconditioner();
+        {
+          // For block GMG, simulator->assemble_stokes_system() would run two
+          // full 3D WorkStream RHS assemblies whose output is immediately
+          // overwritten by stokes_adjoint_rhs. Evaluate viscosity directly
+          // into the matrix-free operator and build the preconditioner once;
+          // when viscosity is time-independent across a fixed mesh, the caller
+          // may reuse the already-assembled operator and MG hierarchy.
+          if (!reuse_matrix_free_stokes_operator)
+            {
+              simulator->stokes_matrix_free->assemble();
+              simulator->stokes_matrix_free->build_preconditioner();
+            }
+
+          BoundaryConditions<dim> boundary_conditions;
+          boundary_conditions.build_stokes_adjoint_constraints(snapshot,
+                                                               simulator->current_constraints);
+        }
       else
-        simulator->build_stokes_preconditioner();
+        {
+          simulator->rebuild_stokes_matrix = true;
+          simulator->rebuild_stokes_preconditioner = true;
+          simulator->assemble_stokes_system();
+          simulator->build_stokes_preconditioner();
 
-      BoundaryConditions<dim> boundary_conditions;
-      boundary_conditions.build_stokes_adjoint_constraints(snapshot,
-                                                           simulator->current_constraints);
-      // Assemble the adjoint matrix/RHS under homogeneous constraints, but
-      // retain the already initialized primal-topology preconditioner.
-      simulator->rebuild_stokes_matrix = true;
-      simulator->rebuild_stokes_preconditioner = false;
-      simulator->assemble_stokes_system();
+          BoundaryConditions<dim> boundary_conditions;
+          boundary_conditions.build_stokes_adjoint_constraints(snapshot,
+                                                               simulator->current_constraints);
+          simulator->rebuild_stokes_matrix = true;
+          simulator->rebuild_stokes_preconditioner = false;
+          simulator->assemble_stokes_system();
+        }
 
-      LinearAlgebra::BlockVector stokes_adjoint_solution;
       solve_stokes_adjoint_from_rhs(stokes_adjoint_rhs,
-                                    stokes_adjoint_solution);
+                                    stokes_adjoint_solution,
+                                    initial_guess);
+      return true;
+    }
+
+
+
+    template <int dim>
+    void
+    Manager<dim>::add_stokes_field_transpose(const AdvectionField &advection_field,
+                                             const ForwardStateView<dim> &snapshot,
+                                             const LinearAlgebra::BlockVector &stokes_adjoint_rhs,
+                                             LinearAlgebra::BlockVector &field_adjoint,
+                                             const LinearAlgebra::BlockVector *initial_guess)
+    {
+      LinearAlgebra::BlockVector stokes_adjoint_solution;
+      if (!solve_stokes_adjoint_at_snapshot(snapshot,
+                                            stokes_adjoint_rhs,
+                                            stokes_adjoint_solution,
+                                            initial_guess))
+        return;
 
       // The implicit-state solve has removed the [u,p] dependence. What
       // remains is the material-input VJP at fixed primal velocity, evaluated
@@ -289,7 +308,6 @@ namespace aspect
                                      snapshot,
                                      stokes_adjoint_solution,
                                      field_adjoint);
-
     }
 
 
@@ -317,6 +335,19 @@ namespace aspect
 
       if (stokes_test_vector.block(velocity_block_index).l2_norm()
           <= std::numeric_limits<double>::min())
+        return;
+
+      const MaterialModel::NonlinearDependence::ModelDependence model_dependence =
+        this->get_material_model().get_model_dependence();
+      const MaterialModel::NonlinearDependence::Dependence target_variable =
+        advection_field.is_temperature()
+        ? MaterialModel::NonlinearDependence::temperature
+        : MaterialModel::NonlinearDependence::compositional_fields;
+      const bool density_depends_on_field =
+        (static_cast<int>(model_dependence.density) & static_cast<int>(target_variable)) != 0;
+      const bool viscosity_depends_on_field =
+        (static_cast<int>(model_dependence.viscosity) & static_cast<int>(target_variable)) != 0;
+      if (!density_depends_on_field && !viscosity_depends_on_field)
         return;
 
       // This is an FE read of the Stokes adjoint. The solve exports an
@@ -358,8 +389,10 @@ namespace aspect
                               update_JxW_values);
 
       std::vector<Tensor<1,dim>> psi_velocity_values(quadrature_formula.size());
-      std::vector<SymmetricTensor<2,dim>> forward_velocity_symmetric_gradients(quadrature_formula.size());
-      std::vector<SymmetricTensor<2,dim>> psi_velocity_symmetric_gradients(quadrature_formula.size());
+      std::vector<SymmetricTensor<2,dim>> forward_velocity_symmetric_gradients(
+        viscosity_depends_on_field ? quadrature_formula.size() : 0);
+      std::vector<SymmetricTensor<2,dim>> psi_velocity_symmetric_gradients(
+        viscosity_depends_on_field ? quadrature_formula.size() : 0);
       Vector<double> local_field_adjoint(dofs_per_cell);
       std::vector<types::global_dof_index> local_dof_indices(dofs_per_cell);
 
@@ -367,15 +400,19 @@ namespace aspect
         if (cell->is_locally_owned())
           {
             fe_values.reinit(cell);
-            fe_values[this->introspection().extractors.velocities]
-            .get_function_symmetric_gradients(simulator->solution,
-                                              forward_velocity_symmetric_gradients);
-            fe_values[this->introspection().extractors.velocities]
-            .get_function_values(stokes_test_vector_read,
-                                 psi_velocity_values);
-            fe_values[this->introspection().extractors.velocities]
-            .get_function_symmetric_gradients(stokes_test_vector_read,
-                                              psi_velocity_symmetric_gradients);
+            if (density_depends_on_field)
+              fe_values[this->introspection().extractors.velocities]
+              .get_function_values(stokes_test_vector_read,
+                                   psi_velocity_values);
+            if (viscosity_depends_on_field)
+              {
+                fe_values[this->introspection().extractors.velocities]
+                .get_function_symmetric_gradients(simulator->solution,
+                                                  forward_velocity_symmetric_gradients);
+                fe_values[this->introspection().extractors.velocities]
+                .get_function_symmetric_gradients(stokes_test_vector_read,
+                                                  psi_velocity_symmetric_gradients);
+              }
 
             local_field_adjoint = 0.0;
             cell->get_dof_indices(local_dof_indices);
@@ -387,9 +424,11 @@ namespace aspect
             MaterialModel::MaterialModelOutputs<dim> out(fe_values.n_quadrature_points,
                                                          this->n_compositional_fields());
             in.requested_properties =
-              static_cast<MaterialModel::MaterialProperties::Property>(
+              viscosity_depends_on_field
+              ? static_cast<MaterialModel::MaterialProperties::Property>(
                 static_cast<int>(MaterialModel::MaterialProperties::equation_of_state_properties)
-                | static_cast<int>(MaterialModel::MaterialProperties::viscosity));
+                | static_cast<int>(MaterialModel::MaterialProperties::viscosity))
+              : MaterialModel::MaterialProperties::equation_of_state_properties;
             this->get_material_model().evaluate(in, out);
 
             MaterialModelOutputAdjoints<dim> bar_out(fe_values.n_quadrature_points);
@@ -402,15 +441,71 @@ namespace aspect
                 // is already a quadrature contribution. This is the exact
                 // transpose of material outputs being sampled inside the weak
                 // Stokes assembly, not a pointwise continuum derivative.
-                const Tensor<1,dim> gravity =
-                  this->get_gravity_model().gravity_vector(fe_values.quadrature_point(q));
-                bar_out.densities[q] =
-                  (gravity * psi_velocity_values[q]) * fe_values.JxW(q);
-                bar_out.viscosities[q] =
-                  -2.0
-                  * (forward_velocity_symmetric_gradients[q]
-                     * psi_velocity_symmetric_gradients[q])
-                  * fe_values.JxW(q);
+                if (density_depends_on_field)
+                  {
+                    const Tensor<1,dim> gravity =
+                      this->get_gravity_model().gravity_vector(fe_values.quadrature_point(q));
+                    bar_out.densities[q] =
+                      (gravity * psi_velocity_values[q]) * fe_values.JxW(q);
+                  }
+                if (viscosity_depends_on_field)
+                  bar_out.viscosities[q] =
+                    -2.0
+                    * (forward_velocity_symmetric_gradients[q]
+                       * psi_velocity_symmetric_gradients[q])
+                    * fe_values.JxW(q);
+              }
+
+            // When cellwise viscosity-only averaging is active, the forward
+            // Stokes operator uses the averaged viscosity eta_bar(eta_0,...,eta_{N-1})
+            // on every quadrature point of the cell while leaving density and
+            // thermal properties unaveraged. Apply the exact cellwise transpose
+            // d(eta_bar)/d(eta_q) before propagating into the material model.
+            const auto averaging_operation =
+              this->get_parameters().material_averaging;
+            if (viscosity_depends_on_field
+                && (averaging_operation ==
+                    MaterialModel::MaterialAveraging::harmonic_average_only_viscosity ||
+                    averaging_operation ==
+                    MaterialModel::MaterialAveraging::geometric_average_only_viscosity))
+              {
+                const unsigned int n_q_points = fe_values.n_quadrature_points;
+                double cell_viscosity_seed = 0.0;
+                for (unsigned int q = 0; q < n_q_points; ++q)
+                  cell_viscosity_seed += bar_out.viscosities[q];
+
+                if (averaging_operation ==
+                    MaterialModel::MaterialAveraging::harmonic_average_only_viscosity)
+                  {
+                    double inverse_viscosity_sum = 0.0;
+                    for (unsigned int q = 0; q < n_q_points; ++q)
+                      {
+                        AssertThrow(out.viscosities[q] > 0.0,
+                                    ExcMessage("Harmonic viscosity averaging requires strictly positive viscosities."));
+                        inverse_viscosity_sum += 1.0 / out.viscosities[q];
+                      }
+                    const double averaged_viscosity = n_q_points / inverse_viscosity_sum;
+                    for (unsigned int q = 0; q < n_q_points; ++q)
+                      {
+                        const double ratio = averaged_viscosity / out.viscosities[q];
+                        bar_out.viscosities[q] =
+                          cell_viscosity_seed * (ratio * ratio) / n_q_points;
+                      }
+                  }
+                else
+                  {
+                    double log_viscosity_sum = 0.0;
+                    for (unsigned int q = 0; q < n_q_points; ++q)
+                      {
+                        AssertThrow(out.viscosities[q] > 0.0,
+                                    ExcMessage("Geometric viscosity averaging requires strictly positive viscosities."));
+                        log_viscosity_sum += std::log(out.viscosities[q]);
+                      }
+                    const double averaged_viscosity = std::exp(log_viscosity_sum / n_q_points);
+                    for (unsigned int q = 0; q < n_q_points; ++q)
+                      bar_out.viscosities[q] =
+                        cell_viscosity_seed * (averaged_viscosity / out.viscosities[q]) / n_q_points;
+                  }
               }
 
             const MaterialModelAdjoint<dim> material_model_adjoint(*simulator);

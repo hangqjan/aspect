@@ -31,6 +31,8 @@ namespace aspect
       const double outer_radius,
       const double inner_radius)
     {
+      TimerOutput::Scope timer(access.get_computing_timer(),
+                               "Self-gravity: boundary reduced-stress projection");
       AssertThrow(dim == 3 && minimum_degree >= 2 && minimum_degree <= maximum_degree,
                   ExcMessage("Forward boundary reduced-stress harmonics require 3D and l_min >= 2."));
       AssertThrow(outer_radius > std::numeric_limits<double>::min()
@@ -75,60 +77,57 @@ namespace aspect
       // into tau_lm=int_Gamma tau Y_lm dA/r_Gamma^2. The CBF vector stores a
       // traction representation in its velocity components; subtracting the
       // boundary mean pressure removes the pressure-gauge contribution used
-      // by dynamic topography. Each real harmonic is accumulated separately
-      // to preserve the established projection order.
-      for (unsigned int degree = minimum_degree; degree <= maximum_degree; ++degree)
-        for (unsigned int order = 0; order <= degree; ++order)
-          {
-            double top_cosine = 0.0, top_sine = 0.0;
-            double bottom_cosine = 0.0, bottom_sine = 0.0;
-            for (const auto &cell : access.get_dof_handler().active_cell_iterators())
-              if (cell->is_locally_owned() && cell->at_boundary())
-                for (const unsigned int face : cell->face_indices())
-                  if (cell->at_boundary(face))
-                    {
-                      const types::boundary_id boundary_id = cell->face(face)->boundary_id();
-                      if (boundary_id != top_boundary_id && boundary_id != bottom_boundary_id)
-                        continue;
-                      face_values.reinit(cell, face);
-                      face_values[access.introspection().extractors.velocities].get_function_values(
-                        cbf_traction, traction_values);
-                      const double mean_pressure = boundary_id == top_boundary_id ?
-                                                   boundary_pressures.pressure_at_top() :
-                                                   boundary_pressures.pressure_at_bottom();
-                      const double radius = boundary_id == top_boundary_id ? outer_radius : inner_radius;
-                      for (unsigned int q = 0; q < quadrature.size(); ++q)
+      // by dynamic topography. Traverse every selected face once so CBF
+      // traction interpolation and face initialization are shared by all
+      // harmonic modes.
+      std::vector<double> top_cosine(result.surface.size(), 0.0);
+      std::vector<double> top_sine(result.surface.size(), 0.0);
+      std::vector<double> bottom_cosine(result.cmb.size(), 0.0);
+      std::vector<double> bottom_sine(result.cmb.size(), 0.0);
+      for (const auto &cell : access.get_dof_handler().active_cell_iterators())
+        if (cell->is_locally_owned() && cell->at_boundary())
+          for (const unsigned int face : cell->face_indices())
+            if (cell->at_boundary(face))
+              {
+                const types::boundary_id boundary_id = cell->face(face)->boundary_id();
+                if (boundary_id != top_boundary_id && boundary_id != bottom_boundary_id)
+                  continue;
+                face_values.reinit(cell, face);
+                face_values[access.introspection().extractors.velocities].get_function_values(
+                  cbf_traction, traction_values);
+                const double mean_pressure = boundary_id == top_boundary_id ?
+                                             boundary_pressures.pressure_at_top() :
+                                             boundary_pressures.pressure_at_bottom();
+                const double radius = boundary_id == top_boundary_id ? outer_radius : inner_radius;
+                for (unsigned int q = 0; q < quadrature.size(); ++q)
+                  {
+                    const std::array<double, dim> spherical_position =
+                      Utilities::Coordinates::cartesian_to_spherical_coordinates(
+                        face_values.quadrature_point(q));
+                    // Use the outward FE normal at both boundaries. The CMB
+                    // sign therefore follows the CBF traction convention.
+                    const double tau = -(traction_values[q] * face_values.normal_vector(q))
+                                       - mean_pressure;
+                    const double weight = face_values.JxW(q) / (radius * radius);
+                    for (unsigned int degree = minimum_degree; degree <= maximum_degree; ++degree)
+                      for (unsigned int order = 0; order <= degree; ++order)
                         {
-                          const std::array<double, dim> spherical_position =
-                            Utilities::Coordinates::cartesian_to_spherical_coordinates(
-                              face_values.quadrature_point(q));
-                          const std::pair<double, double> harmonic =
-                            Utilities::real_spherical_harmonic(degree, order,
-                                                               spherical_position[2], spherical_position[1]);
-                          // Use the outward FE normal at both boundaries.  The
-                          // CMB sign is therefore inherited from the same CBF
-                          // traction convention as DynamicTopography.
-                          const double tau = -(traction_values[q] * face_values.normal_vector(q))
-                                             - mean_pressure;
-                          const double weight = face_values.JxW(q) / (radius * radius);
+                          const unsigned int index = result.surface.coefficient_index(degree, order);
+                          const auto harmonic = Utilities::real_spherical_harmonic(
+                                                  degree, order, spherical_position[2], spherical_position[1]);
                           if (boundary_id == top_boundary_id)
                             {
-                              top_cosine += tau * harmonic.first * weight;
-                              top_sine += tau * harmonic.second * weight;
+                              top_cosine[index] += tau * harmonic.first * weight;
+                              top_sine[index] += tau * harmonic.second * weight;
                             }
                           else
                             {
-                              bottom_cosine += tau * harmonic.first * weight;
-                              bottom_sine += tau * harmonic.second * weight;
+                              bottom_cosine[index] += tau * harmonic.first * weight;
+                              bottom_sine[index] += tau * harmonic.second * weight;
                             }
                         }
-                    }
-            const unsigned int index = result.surface.coefficient_index(degree, order);
-            result.surface.cosine(index) = top_cosine;
-            result.surface.sine(index) = top_sine;
-            result.cmb.cosine(index) = bottom_cosine;
-            result.cmb.sine(index) = bottom_sine;
-          }
+                  }
+              }
 
       // The face loop is rank-local. Assemble the four coefficient arrays by
       // MPI sum so all ranks hold identical spectral operator inputs.
@@ -136,13 +135,13 @@ namespace aspect
       std::vector<double> surface_sine(result.surface.size());
       std::vector<double> cmb_cosine(result.cmb.size());
       std::vector<double> cmb_sine(result.cmb.size());
-      Utilities::MPI::sum(result.surface.cosine_coefficients(),
+      Utilities::MPI::sum(top_cosine,
                           access.get_mpi_communicator(), surface_cosine);
-      Utilities::MPI::sum(result.surface.sine_coefficients(),
+      Utilities::MPI::sum(top_sine,
                           access.get_mpi_communicator(), surface_sine);
-      Utilities::MPI::sum(result.cmb.cosine_coefficients(),
+      Utilities::MPI::sum(bottom_cosine,
                           access.get_mpi_communicator(), cmb_cosine);
-      Utilities::MPI::sum(result.cmb.sine_coefficients(),
+      Utilities::MPI::sum(bottom_sine,
                           access.get_mpi_communicator(), cmb_sine);
       result.surface.set_coefficients(surface_cosine, surface_sine);
       result.cmb.set_coefficients(cmb_cosine, cmb_sine);
@@ -170,8 +169,13 @@ namespace aspect
       const types::boundary_id boundary_id = access.get_geometry_model().
                                              translate_symbolic_boundary_name_to_id(boundary == DynamicTopographyBoundary::surface
                                                                                     ? "top" : "bottom");
+      // This must match ForwardBoundaryReducedStressProvider::compute(),
+      // whose reduced-stress projection is evaluated with the Stokes
+      // velocity degree plus one.  Using the temperature degree here creates
+      // a different discrete boundary functional, so it cannot be its
+      // transpose (for the present Q2 configuration this was Q2 versus Q3).
       const unsigned int quadrature_degree =
-        access.introspection().polynomial_degree.temperature;
+        access.get_fe().base_element(access.introspection().base_elements.velocities).degree + 1;
       const QGauss<dim-1> quadrature(quadrature_degree);
       FEFaceValues<dim> face_values(access.get_mapping(), access.get_fe(), quadrature,
                                     update_values | update_gradients | update_quadrature_points | update_JxW_values);

@@ -1,0 +1,61 @@
+# Current-code TD-GADOPT ten-transition inverse Taylor qualification.
+#
+# The runner replaces __GADOPT_WORK_DIR__ with an absolute writable directory.
+# It provides an exact 32 by 32 truth trajectory and materializes its terminal
+# temperature as a normal structured-data observation before this input runs.
+
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_gadopt_mantle_convection/reference_forward_32.prm
+
+set Output directory = __GADOPT_WORK_DIR__/inverse_output
+
+subsection Termination criteria
+  set End step = 10
+end
+
+subsection Initial temperature model
+  # Deliberately omit the truth Gaussian anomaly. The reduced control must
+  # recover its influence from the terminal temperature observation.
+  set Model name = ascii data
+
+  subsection Ascii data model
+    set Data directory = __GADOPT_WORK_DIR__/data
+    set Data file name = initial_guess_temperature.txt
+  end
+end
+
+subsection Adjoint
+  set Solve mode = optimize
+
+  subsection Temperature field
+    set Observation source = file
+
+    subsection Observation file
+      set Format = structured data
+      set Data column = temperature
+      set Data directory = __GADOPT_WORK_DIR__/data
+      set Data file name = terminal_temperature_truth.txt
+    end
+  end
+
+  subsection Time dependent
+    set Trajectory anchor spacing = 1
+    set Trajectory cleanup policy = keep
+  end
+
+  subsection Optimization
+    # Zero accepted optimization iterations requests only the independent
+    # current-production Taylor qualification at the deliberately wrong start.
+    set Maximum iterations = 0
+    set Output verbosity = 1
+    set Trust-region diagnostics verbosity = 0
+    set Use physical temperature bounds = true
+    set Physical temperature lower bound = 0
+    set Physical temperature upper bound = 1
+    set Directional derivative check initial RMS step = 1e-3
+    set Directional derivative check levels = 5
+  end
+end
+
+subsection Postprocess
+  set List of postprocessors =
+end

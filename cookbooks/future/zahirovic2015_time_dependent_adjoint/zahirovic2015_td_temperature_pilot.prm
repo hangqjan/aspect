@@ -1,0 +1,164 @@
+# Fixed-mesh, two-step qualification model for the time-dependent temperature
+# adjoint.  It preserves the Zahirovic 2015 plate-motion forcing and the
+# thermal-only radial rheology, while deliberately excluding all mechanisms
+# whose transpose is not part of the current time-dependent implementation.
+
+set Dimension = 3
+set Use years instead of seconds = true
+set Start time = 0
+set End time = 2e6
+set CFL number = 1
+set Maximum time step = 1e6
+set Nonlinear solver scheme = single Advection, single Stokes, adjoint temperature
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/pilot-r2-step2-cached-steinberger-boundaries/output
+
+subsection Termination criteria
+  # A CFL-limited first step is shorter than one Myr.  End by accepted-step
+  # count so this is genuinely a two-transition qualification run.
+  set Termination criteria = end step
+  set End step = 2
+  set Checkpoint on termination = true
+end
+
+subsection Discretization
+  set Stokes velocity polynomial degree = 2
+  set Temperature polynomial degree = 2
+end
+
+subsection Geometry model
+  set Model name = spherical shell
+  subsection Spherical shell
+    set Inner radius = 3485e3
+    set Outer radius = 6371e3
+    set Opening angle = 360
+  end
+end
+
+subsection Formulation
+  set Mass conservation = incompressible
+end
+
+subsection Mesh refinement
+  # The trajectory archive cannot represent mesh-transfer adjoints.
+  set Initial global refinement = 2
+  set Initial adaptive refinement = 0
+  set Time steps between mesh refinement = 0
+  set Run postprocessors on initial refinement = false
+end
+
+subsection Boundary velocity model
+  set Tangential velocity boundary indicators = bottom
+  set Prescribed velocity boundary indicators = top:gplates
+  subsection GPlates model
+    set Data directory = /scratch/usr/bbkhangq/data/boundary_velocity/Zahirovic2015/10Ma_inversed/
+    set Velocity file name = velocity_%04dMyr_fromstart.gpml
+    set Data file time step = 1e6
+  end
+end
+
+subsection Boundary temperature model
+  set Fixed temperature boundary indicators = outer, inner
+  set List of model names = spherical constant
+  subsection Spherical constant
+    # Current forward-model thermal endpoints. Keep any selected terminal
+    # tomography target on a compatible temperature reference scale.
+    set Inner temperature = 2273.15
+    set Outer temperature = 273.15
+  end
+end
+
+subsection Initial temperature model
+  set Model name = function
+  subsection Function
+    set Coordinate system = cartesian
+    set Variable names = x,y,z
+    set Function constants = R=6371e3
+    set Function expression = if(R-sqrt(x*x+y*y+z*z) < 100e3, 273.15 + 1000*(R-sqrt(x*x+y*y+z*z))/100e3, 1273.15)
+  end
+end
+
+subsection Material model
+  set Model name = depth dependent
+  set Material averaging = none
+  subsection Depth dependent model
+    # `simple` replaces the original latent-heat base model. The depth list
+    # retains its five-layer radial viscosity architecture.
+    set Base model = simple
+    set Depth dependence method = List
+    set Depth list = 100e3, 300e3, 660e3, 720e3, 2886e3
+    set Viscosity list = 30e21, 0.1e21, 1.0e21, 0.1e21, 50e21
+    set Reference viscosity = 1.0e21
+  end
+  subsection Simple model
+    set Reference density = 3300
+    set Reference temperature = 1273.15
+    set Viscosity = 3.51e19
+    set Thermal viscosity exponent = 5.8628
+    set Minimum thermal prefactor = 1e-4
+    set Maximum thermal prefactor = 1e4
+    set Thermal conductivity = 4.125
+    set Reference specific heat = 1250
+    set Thermal expansion coefficient = 3e-5
+  end
+end
+
+subsection Gravity model
+  set Model name = radial constant
+  subsection Radial constant
+    set Magnitude = 9.8
+  end
+end
+
+subsection Solver parameters
+  subsection Stokes solver parameters
+    # No material averaging is permitted with eta(T); establish GMG behavior
+    # on this small fixed-mesh case before increasing the global refinement.
+    set Stokes solver type = block GMG
+    set Linear solver tolerance = 1e-4
+    set GMRES solver restart length = 100
+    set Number of cheap Stokes solver steps = 1000
+  end
+end
+
+subsection Adjoint
+  set List of objectives = temperature field
+  subsection Temperature field
+    set Observation source = file
+    set Coordinate system = spherical
+    subsection Observation file
+      set Format = structured data
+      set Data column = temperature
+      set Data directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/input
+      set Data file name = tomography_temperature_observation_273_2273.txt
+    end
+    subsection Weight function
+      set Variable names = r,phi,theta
+      set Function expression = 1
+    end
+  end
+  subsection Time dependent
+    # GPlates recovery is not yet trajectory-reproducible (see the companion
+    # diagnostic input), so retain u,p and do not activate primal replay.
+    set Trajectory storage mode = stokes cached
+    set Trajectory cleanup policy = keep
+    set Trajectory records per segment = 4
+    set Trajectory anchor spacing = 1
+  end
+  subsection Diagnostics
+    set Run trajectory replay diagnostic = false
+    set Run trajectory Stokes recovery diagnostic = false
+    set Run sparse trajectory replay validation = false
+    set Output terminal seed diagnostics = true
+  end
+end
+
+subsection Postprocess
+  # Keep ordinary output intentionally small: terminal T misfit is evaluated
+  # directly by the objective and does not require any postprocessor cache.
+  set List of postprocessors = basic statistics, visualization
+  subsection Visualization
+    set Time between graphical output = 1e6
+    set Output format = vtu
+    set Number of grouped files = 1
+  end
+end

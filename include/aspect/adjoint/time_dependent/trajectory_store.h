@@ -64,6 +64,13 @@ namespace aspect
 
       /** Whether q_n has a subsequently solved accepted transition. */
       bool has_outgoing_step = false;
+
+      /**
+       * Pressure normalization adjustment applied to the Stokes solution at
+       * q_n. Restoring it before sparse replay recovers the exact denormalized
+       * pressure initial guess used during the forward solve.
+       */
+      double pressure_normalization_adjustment = 0.0;
     };
 
     struct TrajectoryStorageStatistics
@@ -142,6 +149,17 @@ namespace aspect
           const unsigned int first_to_remove,
           const Diagnostics::FailureInjection<Diagnostics::CleanupFailurePoint> &injection = {});
 
+        /**
+         * Discard the dense accepted-step journal and every payload location
+         * from @p first_to_discard onward. This is the ordinary ASPECT
+         * forward-restart operation: a simulator checkpoint at state q_n is
+         * written after q_(n-1) has been archived, so the resumed forward
+         * solve must append record n and must not retain records produced
+         * after that checkpoint.
+         */
+        void
+        truncate_schedule_from(const unsigned int first_to_discard);
+
         void remove_archive();
         const ReplayStepMetadata &metadata(const unsigned int record) const;
         void mark_last_record_terminal();
@@ -170,6 +188,12 @@ namespace aspect
 
         TrajectoryStorageStatistics storage_statistics() const;
         std::size_t memory_consumption() const;
+
+        /** Cumulative rank-local payload bytes written to shared segments. */
+        std::uint64_t local_bytes_written() const;
+
+        /** Cumulative rank-local payload bytes read from shared segments. */
+        std::uint64_t local_bytes_read() const;
 
       private:
         class Implementation;

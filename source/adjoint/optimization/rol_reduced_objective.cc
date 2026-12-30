@@ -9,13 +9,38 @@
 
 #include <deal.II/base/utilities.h>
 
+#include <algorithm>
+#include <cmath>
+#include <exception>
+#include <string>
+#include <utility>
+
 namespace aspect
 {
   namespace Adjoint
   {
     template <int dim>
-    ROLReducedObjective<dim>::ROLReducedObjective(Manager<dim> &manager)
+    ROLReducedObjective<dim>::ROLReducedObjective(
+      Manager<dim> &manager,
+      const LinearAlgebra::Vector *lower_bound,
+      const LinearAlgebra::Vector *upper_bound,
+      const double objective_normalization,
+      const double initial_temperature_regularization,
+      const double regularization_temperature_scale,
+      const double regularization_length_scale,
+      const double l2_gradient_scale,
+      AcceptedControlWriter accepted_control_writer,
+      const InitialTemperatureControl<dim> *initial_temperature_control_space)
       : manager(manager)
+      , lower_bound(lower_bound)
+      , upper_bound(upper_bound)
+      , objective_normalization(objective_normalization)
+      , initial_temperature_regularization(initial_temperature_regularization)
+      , regularization_temperature_scale(regularization_temperature_scale)
+      , regularization_length_scale(regularization_length_scale)
+      , l2_gradient_scale(l2_gradient_scale)
+      , accepted_control_writer(std::move(accepted_control_writer))
+      , initial_temperature_control_space(initial_temperature_control_space)
       , cached_objective(0.0)
       , cached_value_is_valid(false)
       , cached_gradient_is_valid(false)
@@ -32,7 +57,65 @@ namespace aspect
       , n_gradient_calls(0)
       , n_forward_evaluations(0)
       , n_reverse_evaluations(0)
-    {}
+    {
+      AssertThrow(objective_normalization > 0.0,
+                  ExcMessage("The reduced objective normalization must be positive."));
+      AssertThrow(initial_temperature_regularization >= 0.0,
+                  ExcMessage("The initial-temperature regularization must be non-negative."));
+      AssertThrow(regularization_temperature_scale > 0.0,
+                  ExcMessage("The initial-temperature regularization temperature scale must be positive."));
+      AssertThrow(regularization_length_scale >= 0.0,
+                  ExcMessage("The initial-temperature regularization length scale must be non-negative."));
+      AssertThrow(l2_gradient_scale > 0.0,
+                  ExcMessage("The ROL L2 gradient scale must be positive."));
+      AssertThrow(initial_temperature_regularization == 0.0
+                  || initial_temperature_control_space != nullptr,
+                  ExcMessage("Initial-temperature regularization requires a prepared control space."));
+    }
+
+
+
+    template <int dim>
+    void
+    ROLReducedObjective<dim>::report_trial_state(const ROLReducedL2Vector &control,
+                                                  const char *event) const
+    {
+      double step_norm = 0.0;
+      if (accepted_control != nullptr)
+        {
+          ROLReducedL2Vector step(control.get_vector(),
+                                  control.mass_matrix(),
+                                  control.metric_scale());
+          ROLReducedL2Vector previous(*accepted_control,
+                                      control.mass_matrix(),
+                                      control.metric_scale());
+          step.axpy(-1.0, previous);
+          step_norm = step.norm();
+        }
+
+      unsigned int local_lower_active = 0;
+      unsigned int local_upper_active = 0;
+      if (lower_bound != nullptr && upper_bound != nullptr)
+        for (const auto index : control.get_vector().locally_owned_elements())
+          {
+            const double tolerance = 1e-12 * std::max({1.0,
+                                                        std::abs((*lower_bound)[index]),
+                                                        std::abs((*upper_bound)[index])});
+            local_lower_active += control.get_vector()[index] <= (*lower_bound)[index] + tolerance;
+            local_upper_active += control.get_vector()[index] >= (*upper_bound)[index] - tolerance;
+          }
+
+      const MPI_Comm communicator = control.get_vector().get_mpi_communicator();
+      this->manager.get_pcout() << "ASPECT_O6_TRUST_REGION event=" << event
+                                << " generation=" << current_generation_id
+                                << " value=" << cached_objective
+                                << " step_temperature_rms=" << step_norm
+                                << " lower_active="
+                                << dealii::Utilities::MPI::sum(local_lower_active, communicator)
+                                << " upper_active="
+                                << dealii::Utilities::MPI::sum(local_upper_active, communicator)
+                                << std::endl;
+    }
 
 
 
@@ -65,9 +148,75 @@ namespace aspect
     ROLReducedObjective<dim>::extract_scalar_objective(
       const std::map<std::string, double> &objectives)
     {
-      AssertThrow(objectives.size() == 1,
-                  ExcMessage("ROLReducedObjective requires exactly one active scalar objective."));
-      return objectives.begin()->second;
+      AssertThrow(!objectives.empty(),
+                  ExcMessage("ROLReducedObjective requires at least one active scalar objective."));
+      double total = 0.0;
+      for (const auto &entry : objectives)
+        total += entry.second;
+      return total;
+    }
+
+
+
+    template <int dim>
+    double
+    ROLReducedObjective<dim>::regularization_value(
+      const ROLReducedL2Vector &control) const
+    {
+      if (initial_temperature_regularization == 0.0)
+        return 0.0;
+
+      AssertThrow(!manager.density_field_optimization_enabled(),
+                  ExcMessage("Initial-temperature regularization is unavailable for density controls."));
+      const auto &space = *initial_temperature_control_space;
+      LinearAlgebra::Vector regularization_covector(control.get_vector());
+      space.apply_h1_regularization_operator(control.get_vector(),
+                                             regularization_length_scale,
+                                             regularization_covector);
+      const double coefficient = initial_temperature_regularization
+                                 / (space.control_domain_volume()
+                                    * regularization_temperature_scale
+                                    * regularization_temperature_scale);
+      return 0.5 * coefficient * (control.get_vector() * regularization_covector);
+    }
+
+
+
+    template <int dim>
+    void
+    ROLReducedObjective<dim>::add_regularization_gradient(
+      const ROLReducedL2Vector &control,
+      ROLReducedL2Vector &gradient) const
+    {
+      if (initial_temperature_regularization == 0.0)
+        return;
+
+      AssertThrow(!manager.density_field_optimization_enabled(),
+                  ExcMessage("Initial-temperature regularization is unavailable for density controls."));
+      const auto &space = *initial_temperature_control_space;
+      LinearAlgebra::Vector regularization_covector(control.get_vector());
+      space.apply_h1_regularization_operator(control.get_vector(),
+                                             regularization_length_scale,
+                                             regularization_covector);
+      const double coefficient = initial_temperature_regularization
+                                 / (space.control_domain_volume()
+                                    * regularization_temperature_scale
+                                    * regularization_temperature_scale);
+      regularization_covector *= coefficient;
+      LinearAlgebra::Vector regularization_l2_gradient(control.get_vector());
+      space.solve_metric_riesz(regularization_covector, regularization_l2_gradient);
+      regularization_l2_gradient *= l2_gradient_scale;
+      gradient.get_vector() += regularization_l2_gradient;
+    }
+
+
+
+    template <int dim>
+    double
+    ROLReducedObjective<dim>::total_objective(const ROLReducedL2Vector &control,
+                                               const double raw_objective) const
+    {
+      return objective_normalization * raw_objective + regularization_value(control);
     }
 
 
@@ -221,10 +370,12 @@ namespace aspect
             // are provisional and therefore preserve the accepted cache.
             save_accepted_generation();
             invalidate_live_forward_if_control_changed(control);
+            report_trial_state(control, "trial");
             break;
 
           case ROL::UpdateType::Revert:
             ++n_revert_updates;
+            report_trial_state(control, "revert");
             restore_accepted_generation();
             invalidate_live_forward_if_control_changed(control);
             break;
@@ -235,6 +386,9 @@ namespace aspect
             // callback may reuse the matching cache, but any old accepted
             // backup is now obsolete.
             invalidate_live_forward_if_control_changed(control);
+            report_trial_state(control, "accept");
+            if (accepted_control_writer)
+              accepted_control_writer(control.get_vector(), cached_objective, n_accept_updates);
             discard_accepted_generation();
             break;
         }
@@ -272,8 +426,66 @@ namespace aspect
       // execute only the reverse half.
       ++n_cache_misses;
       ++n_forward_evaluations;
-      const double objective = extract_scalar_objective(
-                                 manager.evaluate_initial_temperature_control(control.get_vector()));
+      double raw_objective = 0.0;
+      if (accepted_value_is_valid)
+        {
+          // A trust-region trial step can drive the state into a stiff regime
+          // where the forward linear solver fails to converge. Synchronize the
+          // failure collectively and return a large finite penalty so Lin-More
+          // rejects and shrinks the trust-region radius instead of aborting.
+          unsigned int local_failed = 0;
+          std::string local_error;
+          try
+            {
+              raw_objective = extract_scalar_objective(
+                                manager.density_field_optimization_enabled()
+                                ? manager.evaluate_density_field_control(control.get_vector())
+                                : manager.evaluate_initial_temperature_control(control.get_vector()));
+            }
+          catch (const QuietException &)
+            {
+              // Non-root MPI ranks throw QuietException from
+              // Utilities::throw_linear_solver_failure_exception(); catch it
+              // alongside std::exception so every rank reaches MPI::max().
+              local_failed = 1;
+              local_error = "forward_solver_quiet_exception";
+            }
+          catch (const std::exception &exc)
+            {
+              local_failed = 1;
+              local_error = exc.what();
+            }
+          const unsigned int any_failed =
+            dealii::Utilities::MPI::max(local_failed,
+                                        control.get_vector().get_mpi_communicator());
+          if (any_failed != 0)
+            {
+              forward_trajectory_is_live = false;
+              cached_value_is_valid = false;
+              cached_gradient_is_valid = false;
+              const double penalty =
+                1.0e20 * std::max(1.0, std::abs(accepted_objective));
+              this->manager.get_pcout()
+                  << "ASPECT_O6_TRIAL_SOLVER_FAILURE penalty=" << penalty
+                  << " accepted_objective=" << accepted_objective
+                  << (local_error.empty() ? "" : " detail=forward_solver_exception")
+                  << std::endl;
+              return penalty;
+            }
+        }
+      else
+        {
+          raw_objective = extract_scalar_objective(
+                            manager.density_field_optimization_enabled()
+                            ? manager.evaluate_density_field_control(control.get_vector())
+                            : manager.evaluate_initial_temperature_control(control.get_vector()));
+        }
+      const double objective = total_objective(control, raw_objective);
+      this->manager.get_pcout()
+        << "ASPECT_O6_REDUCED_OBJECTIVE raw=" << raw_objective
+        << " normalized=" << objective_normalization * raw_objective
+        << " regularization=" << regularization_value(control)
+        << " total=" << objective << std::endl;
       begin_generation(control, objective);
       return objective;
     }
@@ -289,7 +501,8 @@ namespace aspect
       const ROLReducedL2Vector &control = as_l2_control(x);
       ROLReducedL2Vector &gradient = as_l2_control(g);
       AssertThrow(gradient.has_same_layout(control)
-                  && gradient.mass_matrix() == control.mass_matrix(),
+                  && gradient.mass_matrix() == control.mass_matrix()
+                  && gradient.metric_scale() == control.metric_scale(),
                   ExcMessage("ROLReducedObjective requires control and gradient vectors "
                              "with the same reduced L2 metric."));
       if (cached_gradient_is_valid && has_cached_control(control))
@@ -307,7 +520,10 @@ namespace aspect
           // returns the L2 Riesz representative g satisfying
           // dJ(c)[s]=s^T M_c g, not the raw Euclidean covector P^T dJ/dT_0.
           ++n_cache_hits;
-          manager.complete_initial_temperature_control_gradient(l2_gradient);
+          if (manager.density_field_optimization_enabled())
+            manager.complete_density_field_control_gradient(l2_gradient);
+          else
+            manager.complete_initial_temperature_control_gradient(l2_gradient);
           forward_trajectory_is_live = false;
         }
       else
@@ -317,8 +533,16 @@ namespace aspect
           // more expensive but preserves the reduced-gradient identity.
           ++n_cache_misses;
           ++n_forward_evaluations;
-          const double objective = extract_scalar_objective(
-                                     manager.evaluate_initial_temperature_control(control.get_vector(), &l2_gradient));
+          const double raw_objective = extract_scalar_objective(
+            manager.density_field_optimization_enabled()
+            ? manager.evaluate_density_field_control(control.get_vector(), &l2_gradient)
+            : manager.evaluate_initial_temperature_control(control.get_vector(), &l2_gradient));
+          const double objective = total_objective(control, raw_objective);
+          this->manager.get_pcout()
+            << "ASPECT_O6_REDUCED_OBJECTIVE raw=" << raw_objective
+            << " normalized=" << objective_normalization * raw_objective
+            << " regularization=" << regularization_value(control)
+            << " total=" << objective << std::endl;
           begin_generation(control, objective);
           forward_trajectory_is_live = false;
         }
@@ -326,10 +550,16 @@ namespace aspect
                   && l2_gradient.locally_owned_elements()
                   == gradient.get_vector().locally_owned_elements(),
                   ExcMessage("The O3 L2 gradient does not match the ROL reduced layout."));
+      l2_gradient *= objective_normalization * l2_gradient_scale;
       gradient.get_vector() = l2_gradient;
+      add_regularization_gradient(control, gradient);
       // The gradient vector is tied to the same generation as cached_objective
       // and can be reused even after its on-disk trajectory is no longer live.
-      cached_l2_gradient = std::make_unique<LinearAlgebra::Vector>(l2_gradient);
+      // Cache the complete gradient of the reduced functional, including the
+      // objective scale and the initial-temperature prior.  Caching only the
+      // physical-adjoint contribution here would make repeated gradient calls
+      // at one ROL iterate silently omit the regularization term.
+      cached_l2_gradient = std::make_unique<LinearAlgebra::Vector>(gradient.get_vector());
       cached_gradient_is_valid = true;
       ++n_gradient_calls;
       ++n_reverse_evaluations;

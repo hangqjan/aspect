@@ -1,0 +1,11 @@
+# Regression of the time-dependent temperature adjoint through the
+# single-advection, Picard-iterated-Stokes forward scheme. The parent input
+# exercises active entropy viscosity and BDF2 history on several MPI ranks.
+# Its material model has constant viscosity, so the Picard fixed point has the
+# same discrete Stokes operator as the supported eta(T,C) production envelope.
+
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_time_dependent_temperature/adjoint_ev_mpi_bdf2.prm
+
+set Output directory = output-adjoint-ev-mpi-bdf2-iterated-stokes
+set Nonlinear solver scheme = single Advection, iterated Stokes, adjoint temperature
+set Max nonlinear iterations = 3

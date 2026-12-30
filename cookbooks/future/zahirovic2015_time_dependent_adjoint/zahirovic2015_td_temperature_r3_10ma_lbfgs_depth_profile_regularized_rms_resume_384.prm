@@ -1,0 +1,16 @@
+# Short, isolated verification of the RMS-metric optimizer repair. It resumes
+# generation 5 from the earlier regularized run, but writes any newly accepted
+# state into this run's own copied optimization-state archive.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_depth_profile_regularized_384.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-rms-resume-384/output
+
+subsection Adjoint
+  subsection Optimization
+    # Two accepted iterations suffice to verify that the projected-gradient
+    # mapping stays nonzero and that L-BFGS accepts a curvature pair.
+    set Maximum iterations = 2
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-rms-resume-384/output/optimization_state
+    set Resume optimization state = true
+  end
+end

@@ -399,6 +399,12 @@ namespace aspect
                           << " restart_induced_extra_replay_transitions="
                           << sparse_restart_replay_transition_count
                           << std::endl;
+        this->get_pcout() << "ASPECT_ADJOINT_TRAJECTORY_IO stage=" << stage
+                          << " bytes_written_total="
+                          << sum_bytes(static_cast<std::size_t>(trajectory.local_bytes_written()))
+                          << " bytes_read_total="
+                          << sum_bytes(static_cast<std::size_t>(trajectory.local_bytes_read()))
+                          << std::endl;
       }
 
 
@@ -456,6 +462,34 @@ namespace aspect
                << " reverse_cache_size=" << reverse_cache_size
                << '\n';
         std::cerr << output.str() << std::flush;
+      }
+
+
+
+      template <int dim>
+      void
+      Manager<dim>::report_benchmark_memory(const std::string &stage) const
+      {
+        dealii::Utilities::System::MemoryStats stats {};
+        dealii::Utilities::System::get_memory_stats(stats);
+        const MPI_Comm comm = this->get_mpi_communicator();
+        const unsigned long long hwm_local = static_cast<unsigned long long>(stats.VmHWM);
+        const unsigned long long rss_local = static_cast<unsigned long long>(stats.VmRSS);
+        const unsigned long long peak_local = static_cast<unsigned long long>(stats.VmPeak);
+
+        const unsigned long long hwm_max = Utilities::MPI::max(hwm_local, comm);
+        const unsigned long long hwm_sum = Utilities::MPI::sum(hwm_local, comm);
+        const unsigned long long rss_max = Utilities::MPI::max(rss_local, comm);
+        const unsigned long long rss_sum = Utilities::MPI::sum(rss_local, comm);
+        const unsigned long long peak_max = Utilities::MPI::max(peak_local, comm);
+
+        this->get_pcout() << "ASPECT_ADJOINT_BENCHMARK_MEMORY stage=" << stage
+                          << " vm_hwm_max_kb=" << hwm_max
+                          << " vm_hwm_sum_kb=" << hwm_sum
+                          << " vm_rss_max_kb=" << rss_max
+                          << " vm_rss_sum_kb=" << rss_sum
+                          << " vm_peak_max_kb=" << peak_max
+                          << std::endl;
       }
     }
   }

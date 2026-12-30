@@ -30,7 +30,9 @@ namespace aspect
       const double step_tolerance,
       const double initial_trust_region_radius,
       const double lower_bound,
-      const double upper_bound)
+      const double upper_bound,
+      const double physical_temperature_lower_bound,
+      const double physical_temperature_upper_bound)
     {
       if (lbfgs_history_size == 0)
         throw std::invalid_argument("Optimization L-BFGS history size must be at least one.");
@@ -42,6 +44,8 @@ namespace aspect
         throw std::invalid_argument("Optimization initial trust-region radius must be positive.");
       if (!(lower_bound <= upper_bound))
         throw std::invalid_argument("Optimization lower bound must not exceed upper bound.");
+      if (!(physical_temperature_lower_bound <= physical_temperature_upper_bound))
+        throw std::invalid_argument("Optimization physical temperature lower bound must not exceed upper bound.");
     }
   }
 }
