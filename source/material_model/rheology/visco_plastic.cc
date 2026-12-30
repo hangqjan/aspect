@@ -18,7 +18,13 @@
   <http://www.gnu.org/licenses/>.
 */
 
+#include <aspect/material_model/rheology/visco_plastic_vjp.h>
 #include <aspect/material_model/rheology/visco_plastic.h>
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+#  include <aspect/material_model/rheology/creep_viscosity_functions.h>
+#  include <aspect/material_model/rheology/viscosity_ad.h>
+#endif
+#include <aspect/material_model/rheology/drucker_prager_functions.h>
 #include <aspect/material_model/utilities.h>
 #include <aspect/utilities.h>
 #include <aspect/newton.h>
@@ -387,7 +393,7 @@ namespace aspect
                 {
                   // Step 5b-2: if the non-yielding stress is greater than the yield stress,
                   // rescale the viscosity back to yield surface
-                  if (non_yielding_stress >= yield_stress)
+                  if (DruckerPragerFunctions::yielding(non_yielding_stress, yield_stress))
                     {
                       // The following uses the effective_edot_ii
                       // (which has been modified for elastic effects, above),
@@ -425,7 +431,7 @@ namespace aspect
                                                                j,
                                                                MaterialModel::MaterialUtilities::PhaseUtilities::logarithmic
                                                              );
-            output_parameters.composition_viscosities[j] = std::min(std::max(effective_viscosity, minimum_viscosity_for_composition), maximum_viscosity_for_composition);
+            output_parameters.composition_viscosities[j] = DruckerPragerFunctions::clip(effective_viscosity, minimum_viscosity_for_composition, maximum_viscosity_for_composition);
 
             // Compute the dilation terms if necessary.
             if (this->get_parameters().enable_prescribed_dilation == true)
@@ -471,45 +477,241 @@ namespace aspect
             std::vector<SymmetricTensor<2,dim>> composition_dilation_derivatives_wrt_strain_rate(n_compositions);
             std::vector<double> composition_dilation_derivatives_wrt_pressure(n_compositions);
 
-            const double finite_difference_accuracy = 1e-7;
+            double viscosity_averaging_p = 0; // Geometric
+            if (viscosity_averaging == MaterialUtilities::harmonic)
+              viscosity_averaging_p = -1;
+            if (viscosity_averaging == MaterialUtilities::arithmetic)
+              viscosity_averaging_p = 1;
+            if (viscosity_averaging == MaterialUtilities::maximum_composition)
+              viscosity_averaging_p = 1000;
 
-            // A new material model inputs variable that uses the strain rate and pressure difference.
-            MaterialModel::MaterialModelInputs<dim> in_derivatives = in;
-
-            Assert(std::isfinite(in.strain_rate[i].norm()),
-                   ExcMessage("Invalid strain_rate in the MaterialModelInputs. This is likely because it was "
-                              "not filled by the caller."));
-
-            const SymmetricTensor<2,dim> current_strain_rate = in.strain_rate[i];
-
-            // For each independent component, compute the derivative.
-            for (unsigned int component = 0; component < SymmetricTensor<2,dim>::n_independent_components; ++component)
+            using Output = ViscoPlasticDerivatives<dim>;
+            auto *vjp = dynamic_cast<Output *>(derivatives.get());
+            AssertThrow(!vjp || use_sacado_derivatives,ExcMessage("Visco Plastic VJP requires sacado sfad."));
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+            if (use_sacado_derivatives)
               {
-                const TableIndices<2> strain_rate_indices = SymmetricTensor<2,dim>::unrolled_to_component_indices (component);
+                const auto replay = [&](auto extended)
+                {
+                  // Replay the local constitutive law with pressure and strain active.
+                  // Composition, temperature and weakening history are fixed in Newton.
+                  namespace DP = DruckerPragerFunctions;
+                  constexpr bool full = decltype(extended)::value;
+                  constexpr unsigned int n = ViscosityAD::directions<dim>;
+                  constexpr unsigned int width = n + (full ? Output::count+1 : 0);
+                  using Number = Sacado::Fad::SFad<double,width>;
+                  const auto active_creep = [](const auto &p, const unsigned int offset, const double grain_exponent)
+                  {
+                    if constexpr (full)
+                      {
+                        struct Active
+                        {
+                          Number prefactor, activation_energy, activation_volume;
+                          double stress_exponent, grain_size_exponent;
+                        };
+                        return Active{Number(width,n+offset,p.prefactor),
+                                      Number(width,n+offset+1,p.activation_energy),
+                                      Number(width,n+offset+2,p.activation_volume),
+                                      p.stress_exponent,grain_exponent};
+                      }
+                    else
+                      return p;
+                  };
+                  AssertThrow(phase_function_values.empty(), ExcMessage("Sacado does not differentiate phase transitions."));
+                  const bool initialized = this->simulator_is_past_initialization();
+                  const bool use_reference = !initialized ||
+                                             (this->get_timestep_number()==0 && this->get_nonlinear_iteration()==0);
+                  const double temperature = initialized ? in.temperature[i] : this->get_adiabatic_conditions().temperature(in.position[i]);
+                  const auto creep_temperature = [&]()
+                  {
+                    if constexpr (full)
+                      {
+                        AssertThrow(initialized && !strain_rheology.use_temperature_activated_strain_softening,
+                                    ExcMessage("VJP requires initialized state and temperature independent weakening."));
+                        vjp->parameters[i].resize(n_compositions);
+                        vjp->temperature[i] = 0.;
+                        return Number(width,n+Output::count,temperature);
+                      }
+                    else
+                      return temperature;
+                  }();
+                  const Number pressure(width,0,in.pressure[i]);
+                  const Number plastic_pressure = allow_negative_pressures_in_plasticity ? pressure : DP::positive_pressure(pressure);
+                  Number rate(ref_strain_rate);
+                  if (!use_reference)
+                    {
+                      const Number invariant = ViscosityAD::invariant<Number>(in.strain_rate[i],width);
+                      if (invariant.val() > 0.0 && std::sqrt(invariant.val()) >= min_strain_rate)
+                        rate = sqrt(invariant);
+                      else
+                        rate = min_strain_rate;
+                    }
+                  const Number cap(std::sqrt(std::numeric_limits<double>::max()));
+                  for (unsigned int j=0; j<n_compositions; ++j)
+                    {
+                      Number diff(0.), disl(0.);
+                      if (viscous_flow_law != dislocation)
+                        {
+                          const auto p = diffusion_creep.compute_creep_parameters(j);
+                          diff = std::min(diffusion_viscosity(pressure,creep_temperature,derivative_grain_size,
+                                                              active_creep(p,Output::diffusion_A,p.grain_size_exponent)),cap);
+                        }
+                      if (viscous_flow_law != diffusion)
+                        disl = std::min(dislocation_viscosity(rate,pressure,creep_temperature,
+                                                             active_creep(dislocation_creep.compute_creep_parameters(j),
+                                                                          Output::dislocation_A,0.)),cap);
+                      Number creep;
+                      switch (viscous_flow_law)
+                        {
+                          case diffusion: creep = diff; break;
+                          case dislocation: creep = disl; break;
+                          case composite: creep = (diff*disl)/(diff+disl); break;
+                          case minimum_diffusion_dislocation: creep = std::min(diff,disl); break;
+                          default: AssertThrow(false,ExcNotImplemented());
+                        }
+                      creep *= constant_viscosity_prefactors.compute_viscosity(1.0,j);
+                      auto factors = strain_rheology.compute_strain_weakening_factors(in.composition[i],j);
+                      if (strain_rheology.use_temperature_activated_strain_softening)
+                        factors = strain_rheology.apply_temperature_dependence_to_strain_weakening_factors(factors,temperature,j);
+                      creep *= factors[2];
+                      const auto &p = current_isostrain_values.drucker_prager_parameters[j];
+                      Number strength;
+                      if constexpr (full)
+                        {
+                          struct Plastic
+                          {
+                            Number cohesion, angle_internal_friction;
+                            double yield_stress_prefactor, max_yield_stress;
+                          };
+                          Plastic plastic{Number(p.cohesion),Number(p.angle_internal_friction),
+                                          p.yield_stress_prefactor,p.max_yield_stress};
+                          plastic.cohesion.fastAccessDx(n+Output::cohesion) = factors[0];
+                          plastic.angle_internal_friction.fastAccessDx(n+Output::friction_degrees) =
+                            factors[1]*constants::degree_to_radians;
+                          strength = DP::yield_strength<dim>(plastic_pressure,plastic);
+                        }
+                      else
+                        strength = DP::yield_strength<dim>(plastic_pressure,p);
+                      // Use the accepted forward branch, including ties on the yield surface.
+                      const Number raw = current_isostrain_values.composition_yielding[j] ?
+                                         DP::plastic_viscosity(strength,rate) : creep;
+                      const Number eta = DP::clip(raw,minimum_viscosity[j],maximum_viscosity[j]);
+                      const double forward = current_isostrain_values.composition_viscosities[j];
+                      AssertThrow(std::isfinite(eta.val()) && std::abs(eta.val()-forward) <= 1.e-12*std::abs(forward),
+                                  ExcMessage("Visco Plastic Sacado and forward viscosity disagree."));
+                      if constexpr (full)
+                        {
+                          // Each phase reuses the same directions. Apply the mixing
+                          // derivative before writing into its own parameter block.
+                          std::vector<double> basis(n_compositions,0.);
+                          basis[j] = 1.;
+                          const double weight = Utilities::derivative_of_weighted_p_norm_average(
+                            out.viscosities[i],volume_fractions,current_isostrain_values.composition_viscosities,
+                            basis,viscosity_averaging_p);
+                          vjp->temperature[i] += weight*eta.dx(n+Output::count);
+                          for (unsigned int k=0; k<Output::count; ++k)
+                            {
+                              const double value = weight*eta.dx(n+k);
+                              AssertThrow(std::isfinite(value) && std::isfinite(vjp->temperature[i]),
+                                          ExcMessage("Nonfinite Visco Plastic parameter derivative."));
+                              vjp->parameters[i][j][k] = value;
+                            }
+                        }
+                      ViscosityAD::extract(eta,composition_viscosity_derivatives_wrt_pressure[j],
+                                           composition_viscosity_derivatives_wrt_strain_rate[j]);
+                      AssertThrow(std::isfinite(composition_viscosity_derivatives_wrt_pressure[j]) &&
+                                  std::isfinite(composition_viscosity_derivatives_wrt_strain_rate[j].norm()),
+                                  ExcMessage("Nonfinite Visco Plastic Sacado derivative."));
+                    }
+                };
+                if (vjp)
+                  replay(std::true_type{});
+                else
+                  replay(std::false_type{});
+              }
+            else
+#endif
+              {
+                const double finite_difference_accuracy = 1e-7;
 
-                const double strain_rate_difference = std::max(std::fabs(current_strain_rate[strain_rate_indices]), min_strain_rate)
-                                                      * finite_difference_accuracy;
-                const SymmetricTensor<2,dim> forward_strain_rate = current_strain_rate
-                                                                   + strain_rate_difference * Utilities::nth_basis_for_symmetric_tensors<dim>(component);
+                // A new material model inputs variable that uses the strain rate and pressure difference.
+                MaterialModel::MaterialModelInputs<dim> in_derivatives = in;
 
-                in_derivatives.strain_rate[i] = forward_strain_rate;
+                Assert(std::isfinite(in.strain_rate[i].norm()),
+                       ExcMessage("Invalid strain_rate in the MaterialModelInputs. This is likely because it was "
+                                  "not filled by the caller."));
+
+                const SymmetricTensor<2,dim> current_strain_rate = in.strain_rate[i];
+
+                // For each independent component, compute the derivative.
+                for (unsigned int component = 0; component < SymmetricTensor<2,dim>::n_independent_components; ++component)
+                  {
+                    const TableIndices<2> strain_rate_indices = SymmetricTensor<2,dim>::unrolled_to_component_indices (component);
+
+                    const double strain_rate_difference = std::max(std::fabs(current_strain_rate[strain_rate_indices]), min_strain_rate)
+                                                          * finite_difference_accuracy;
+                    const SymmetricTensor<2,dim> forward_strain_rate = current_strain_rate
+                                                                       + strain_rate_difference * Utilities::nth_basis_for_symmetric_tensors<dim>(component);
+
+                    in_derivatives.strain_rate[i] = forward_strain_rate;
+
+                    const IsostrainViscosities forward_isostrain_values =
+                      calculate_isostrain_viscosities(in_derivatives, i, volume_fractions,
+                                                      phase_function_values, n_phase_transitions_per_composition);
+
+                    // For each composition of the independent component, compute the derivative.
+                    for (unsigned int composition_index = 0; composition_index < n_compositions; ++composition_index)
+                      {
+                        composition_viscosity_derivatives_wrt_strain_rate[composition_index][strain_rate_indices]
+                          = ( forward_isostrain_values.composition_viscosities[composition_index] -
+                              current_isostrain_values.composition_viscosities[composition_index]
+                            ) / strain_rate_difference;
+
+                        if (enable_dilation)
+                          {
+                            composition_dilation_derivatives_wrt_strain_rate[composition_index][strain_rate_indices]
+                              = (
+                                  ( forward_isostrain_values.dilation_rhs_terms[composition_index] -
+                                    current_isostrain_values.dilation_rhs_terms[composition_index]
+                                  )
+                                  -
+                                  ( forward_isostrain_values.dilation_lhs_terms[composition_index] -
+                                    current_isostrain_values.dilation_lhs_terms[composition_index]
+                                  ) * in.pressure[i]
+                                )
+                                / strain_rate_difference;
+                          }
+                      }
+                  }
+
+                // Now compute the derivative of the viscosity to the pressure
+                const double pressure_difference = std::fabs(in.pressure[i]) * finite_difference_accuracy;
+                const double forward_pressure = in.pressure[i] + pressure_difference;
+
+                in_derivatives.pressure[i] = forward_pressure;
+
+                // Modify the in_derivatives object again to take the original strain rate.
+                in_derivatives.strain_rate[i] = current_strain_rate;
 
                 const IsostrainViscosities forward_isostrain_values =
                   calculate_isostrain_viscosities(in_derivatives, i, volume_fractions,
                                                   phase_function_values, n_phase_transitions_per_composition);
 
-                // For each composition of the independent component, compute the derivative.
                 for (unsigned int composition_index = 0; composition_index < n_compositions; ++composition_index)
                   {
-                    composition_viscosity_derivatives_wrt_strain_rate[composition_index][strain_rate_indices]
-                      = ( forward_isostrain_values.composition_viscosities[composition_index] -
+                    composition_viscosity_derivatives_wrt_pressure[composition_index]
+                      = pressure_difference > 0.0 ?
+                        ( forward_isostrain_values.composition_viscosities[composition_index] -
                           current_isostrain_values.composition_viscosities[composition_index]
-                        ) / strain_rate_difference;
+                        ) / pressure_difference :
+                        0.0;
 
                     if (enable_dilation)
                       {
-                        composition_dilation_derivatives_wrt_strain_rate[composition_index][strain_rate_indices]
-                          = (
+                        composition_dilation_derivatives_wrt_pressure[composition_index]
+                          = pressure_difference > 0.0
+                            ?
+                            (
                               ( forward_isostrain_values.dilation_rhs_terms[composition_index] -
                                 current_isostrain_values.dilation_rhs_terms[composition_index]
                               )
@@ -518,60 +720,12 @@ namespace aspect
                                 current_isostrain_values.dilation_lhs_terms[composition_index]
                               ) * in.pressure[i]
                             )
-                            / strain_rate_difference;
+                            / pressure_difference
+                            :
+                            0.0;
                       }
                   }
               }
-
-            // Now compute the derivative of the viscosity to the pressure
-            const double pressure_difference = std::fabs(in.pressure[i]) * finite_difference_accuracy;
-            const double forward_pressure = in.pressure[i] + pressure_difference;
-
-            in_derivatives.pressure[i] = forward_pressure;
-
-            // Modify the in_derivatives object again to take the original strain rate.
-            in_derivatives.strain_rate[i] = current_strain_rate;
-
-            const IsostrainViscosities forward_isostrain_values =
-              calculate_isostrain_viscosities(in_derivatives, i, volume_fractions,
-                                              phase_function_values, n_phase_transitions_per_composition);
-
-            for (unsigned int composition_index = 0; composition_index < n_compositions; ++composition_index)
-              {
-                composition_viscosity_derivatives_wrt_pressure[composition_index]
-                  = pressure_difference > 0.0 ?
-                    ( forward_isostrain_values.composition_viscosities[composition_index] -
-                      current_isostrain_values.composition_viscosities[composition_index]
-                    ) / pressure_difference :
-                    0.0;
-
-                if (enable_dilation)
-                  {
-                    composition_dilation_derivatives_wrt_pressure[composition_index]
-                      = pressure_difference > 0.0
-                        ?
-                        (
-                          ( forward_isostrain_values.dilation_rhs_terms[composition_index] -
-                            current_isostrain_values.dilation_rhs_terms[composition_index]
-                          )
-                          -
-                          ( forward_isostrain_values.dilation_lhs_terms[composition_index] -
-                            current_isostrain_values.dilation_lhs_terms[composition_index]
-                          ) * in.pressure[i]
-                        )
-                        / pressure_difference
-                        :
-                        0.0;
-                  }
-              }
-
-            double viscosity_averaging_p = 0; // Geometric
-            if (viscosity_averaging == MaterialUtilities::harmonic)
-              viscosity_averaging_p = -1;
-            if (viscosity_averaging == MaterialUtilities::arithmetic)
-              viscosity_averaging_p = 1;
-            if (viscosity_averaging == MaterialUtilities::maximum_composition)
-              viscosity_averaging_p = 1000;
 
             derivatives->viscosity_derivative_wrt_strain_rate[i] =
               Utilities::derivative_of_weighted_p_norm_average(out.viscosities[i],
@@ -648,6 +802,11 @@ namespace aspect
         Rheology::Elasticity<dim>::declare_parameters (prm);
 
         // Reference and minimum/maximum values
+        prm.declare_entry ("Viscosity derivative backend", "finite difference",
+                           Patterns::Selection("finite difference|sacado sfad"),
+                           "Newton viscosity derivatives. Sacado sfad supports diffusion, dislocation "
+                           "and combined creep with Drucker-Prager yielding and fixed phase properties. "
+                           "Unsupported options are rejected.");
         prm.declare_entry ("Minimum strain rate", "1.0e-20", Patterns::Double (0.),
                            "Stabilizes strain dependent viscosity. Units: \\si{\\per\\second}.");
         prm.declare_entry ("Reference strain rate","1.0e-15",Patterns::Double (0.),
@@ -916,6 +1075,33 @@ namespace aspect
 
         // Include an adiabat temperature gradient in flow laws
         adiabatic_temperature_gradient_for_viscosity = prm.get_double("Adiabat temperature gradient for viscosity");
+        use_sacado_derivatives = prm.get("Viscosity derivative backend") == "sacado sfad";
+        if (use_sacado_derivatives)
+          {
+#ifndef DEAL_II_TRILINOS_WITH_SACADO
+            AssertThrow(false, ExcMessage("Visco Plastic sacado sfad requires deal.II with Sacado."));
+#endif
+            AssertThrow(yield_mechanism == drucker_prager && !prm.get_bool("Use plastic damper")
+                        && prm.get("Friction mechanism") == "none"
+                        && !this->get_parameters().enable_elasticity && !this->get_parameters().enable_prescribed_dilation,
+                        ExcMessage("Visco Plastic sacado sfad requires Drucker-Prager with fixed friction, "
+                                   "no damper, no elasticity and no dilation."));
+            AssertThrow(!use_peierls_creep && !use_grain_boundary_sliding && viscous_flow_law != frank_kamenetskii
+                        && prm.get("Viscosity prefactor scheme") == "none" && min_strain_rate > 0.0
+                        && adiabatic_temperature_gradient_for_viscosity == 0.0
+                        && !use_adiabatic_pressure_in_creep && !use_adiabatic_pressure_in_plasticity,
+                        ExcMessage("Visco Plastic sacado sfad requires diffusion and/or dislocation creep, "
+                                   "positive strain-rate floor, unmodified pressure and temperature, "
+                                   "and no hydration prefactor."));
+            AssertThrow(viscosity_averaging != MaterialUtilities::maximum_composition
+                        && (!expected_n_phases_per_composition ||
+                            std::all_of(expected_n_phases_per_composition->begin(),expected_n_phases_per_composition->end(),
+                                        [](const unsigned int n) {return n == 1;})),
+                        ExcMessage("Visco Plastic sacado sfad requires one phase per composition and "
+                                   "arithmetic, harmonic or geometric averaging."));
+            derivative_grain_size = prm.get_double("Grain size");
+          }
+
         if (this->get_heating_model_manager().adiabatic_heating_enabled())
           AssertThrow (adiabatic_temperature_gradient_for_viscosity == 0.0,
                        ExcMessage("If adiabatic heating is enabled you should not add another adiabatic gradient"

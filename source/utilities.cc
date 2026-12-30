@@ -19,6 +19,7 @@
 */
 #include <aspect/global.h>
 #include <aspect/utilities.h>
+#include <aspect/consistent_strain.h>
 #include <aspect/simulator_access.h>
 #include <aspect/geometry_model/interface.h>
 
@@ -3298,13 +3299,7 @@ namespace aspect
       template <int dim>
       SymmetricTensor<2,dim> consistent_deviator(const SymmetricTensor<2,dim> &input)
       {
-        SymmetricTensor<2,dim> output = input;
-
-        const double volumetric_value = trace(input) / 3.;
-        for (unsigned int d = 0; d < dim; ++d)
-          output[d][d] -= volumetric_value;
-
-        return output;
+        return consistent_deviator<dim,double>(input);
       }
 
 
@@ -3312,16 +3307,7 @@ namespace aspect
       template <int dim>
       double consistent_second_invariant_of_deviatoric_tensor(const SymmetricTensor<2,dim> &t)
       {
-        if (dim == 2)
-          // Under plane strain assumption, t is not a 2D tensor, but a "slice" of
-          // a 3D tensor. Therefore, t[2][2] is generally not zero, but equals to
-          // -(t[0][0] + t[1][1]).
-          return -( t[0][0] * t[0][0] + t[1][1] * t[1][1]
-                    + (t[0][0] + t[1][1]) * (t[0][0] + t[1][1])
-                    + t[0][1] * t[0][1] * 2.0
-                  ) * 0.5;
-        else
-          return second_invariant(t);
+        return consistent_second_invariant_of_deviatoric_tensor<dim,double>(t);
       }
     }
 

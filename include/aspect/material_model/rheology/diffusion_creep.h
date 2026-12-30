@@ -30,6 +30,7 @@ namespace aspect
 {
   namespace MaterialModel
   {
+    template <int dim> class ViscoPlasticControl;
     namespace Rheology
     {
       /**
@@ -169,6 +170,7 @@ namespace aspect
                                                   const DiffusionCreepParameters creep_parameters) const;
 
         private:
+          friend class ::aspect::MaterialModel::ViscoPlasticControl<dim>;
 
           /**
            * List of diffusion creep prefactors A.

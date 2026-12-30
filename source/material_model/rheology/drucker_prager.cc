@@ -20,6 +20,7 @@
 
 
 #include <aspect/material_model/rheology/drucker_prager.h>
+#include <aspect/material_model/rheology/drucker_prager_functions.h>
 #include <aspect/material_model/utilities.h>
 #include <aspect/utilities.h>
 
@@ -44,7 +45,8 @@ namespace aspect
 
       template <int dim>
       DruckerPrager<dim>::DruckerPrager ()
-        = default;
+        : use_plastic_damper(false), damper_viscosity(0.0)
+      {}
 
 
 
@@ -108,26 +110,7 @@ namespace aspect
       DruckerPrager<dim>::compute_yield_stress (const double pressure,
                                                 const DruckerPragerParameters &p) const
       {
-        const double sin_phi = std::sin(p.angle_internal_friction);
-        const double cos_phi = std::cos(p.angle_internal_friction);
-
-        // The expression below differs from Eq. 9 of Glerum et al, 2018.
-        // There are actually three different ways of choosing this parameter, which
-        // correspond to the Drucker-Prager yield surface either
-        // circumscribing (Glerum et al 2018), middle circumscribing or
-        // inscribing the Mohr-Coulomb yield surface.
-        // See for instance Owen & Hinton, Finite Elements in Plasticity, 1980.
-        // Here the middle circumscribing approach is taken.
-        const double stress_inv_part = 1. / (std::sqrt(3.0) * (3.0 + sin_phi));
-
-        // Initial yield stress (no stabilization terms)
-        const double yield_stress = ( (dim==3)
-                                      ?
-                                      (( 6.0 * p.cohesion * cos_phi + 6.0 * pressure * sin_phi) * stress_inv_part) * p.yield_stress_prefactor
-                                      :
-                                      (p.cohesion * cos_phi + pressure * sin_phi) * p.yield_stress_prefactor);
-
-        return std::min(yield_stress, p.max_yield_stress);
+        return DruckerPragerFunctions::yield_strength<dim>(pressure, p);
       }
 
 
@@ -163,7 +146,7 @@ namespace aspect
         const double yield_stress = compute_yield_stress(pressure, p);
 
         // If there is no damper, the yielding plastic element accommodates all the strain
-        double apparent_viscosity = yield_stress / (2. * effective_strain_rate);
+        double apparent_viscosity = DruckerPragerFunctions::plastic_viscosity(yield_stress, effective_strain_rate);
 
         // If the plastic damper is used, the effective strain rate is partitioned between the
         // viscoelastic and damped plastic (Bingham) elements. Assuming that the viscoelastic

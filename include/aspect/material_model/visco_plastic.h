@@ -32,6 +32,7 @@ namespace aspect
 {
   namespace MaterialModel
   {
+    template <int dim> class ViscoPlasticControl;
     /**
      * A material model combining viscous and plastic deformation, with
      * the option to also include viscoelastic deformation.
@@ -227,6 +228,7 @@ namespace aspect
         is_yielding (const MaterialModelInputs<dim> &in) const;
 
       private:
+        friend class ::aspect::MaterialModel::ViscoPlasticControl<dim>;
 
         /**
          * Pointer to the object used to compute the rheological properties.

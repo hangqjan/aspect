@@ -19,6 +19,7 @@
 */
 
 #include <aspect/simulator/assemblers/stokes.h>
+#include <aspect/simulator/assemblers/stokes_viscosity.h>
 #include <aspect/simulator.h>
 #include <aspect/utilities.h>
 
@@ -460,7 +461,7 @@ namespace aspect
               if (scratch.rebuild_stokes_matrix)
                 for (unsigned int j=0; j<stokes_dofs_per_cell; ++j)
                   {
-                    data.local_matrix(i,j) += ( (eta * 2.0 * (scratch.grads_phi_u[i] * scratch.grads_phi_u[j]))
+                    data.local_matrix(i,j) += ( viscous_strain_entry(eta, scratch.grads_phi_u[i], scratch.grads_phi_u[j])
                                                 // assemble \nabla p as -(p, div v):
                                                 - (pressure_scaling *
                                                    scratch.div_phi_u[i] * scratch.phi_p[j])
@@ -580,16 +581,13 @@ namespace aspect
               ++i;
             }
 
-          // Viscosity scalar
-          const double eta_two_thirds = scratch.material_model_outputs.viscosities[q] * 2.0 / 3.0;
-
+          const double eta = scratch.material_model_outputs.viscosities[q];
           const double JxW = scratch.finite_element_values.JxW(q);
 
           for (unsigned int i=0; i<stokes_dofs_per_cell; ++i)
             for (unsigned int j=0; j<stokes_dofs_per_cell; ++j)
               {
-                data.local_matrix(i,j) += (- (eta_two_thirds * (scratch.div_phi_u[i] * scratch.div_phi_u[j])
-                                             ))
+                data.local_matrix(i,j) += compressible_viscosity_entry(eta, scratch.div_phi_u[i], scratch.div_phi_u[j])
                                           * JxW;
               }
         }

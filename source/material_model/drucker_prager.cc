@@ -20,14 +20,53 @@
 
 
 #include <aspect/material_model/drucker_prager.h>
+#include <aspect/material_model/rheology/drucker_prager_functions.h>
 #include <aspect/utilities.h>
 #include <aspect/newton.h>
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+#  include <aspect/material_model/rheology/viscosity_ad.h>
+#endif
 
 
 namespace aspect
 {
   namespace MaterialModel
   {
+
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+    namespace
+    {
+      // One forward sweep for pressure and all independent strain entries.
+      // Return the primal value as well, so SFad can skip the double evaluation.
+      template <typename Number, int dim>
+      double sacado_viscosity_derivatives(const double pressure,
+                                        const SymmetricTensor<2,dim> &strain,
+                                        const Rheology::DruckerPragerParameters &parameters,
+                                        const double minimum, const double maximum,
+                                        const bool use_reference_rate, const double reference_rate,
+                                        double &dp, SymmetricTensor<2,dim> &de)
+      {
+        namespace DP = DruckerPragerFunctions;
+        const Number p(ViscosityAD::directions<dim>,0,pressure);
+        Number rate(reference_rate);
+        if (!use_reference_rate)
+          {
+            const Number invariant = ViscosityAD::invariant<Number>(strain);
+            if (invariant.val() == 0.0)
+              {
+                dp = 0.0;
+                de = 0.0;
+                return maximum;
+              }
+            rate = sqrt(abs(invariant));
+          }
+        const Number strength = DP::yield_strength<dim>(DP::positive_pressure(p),parameters);
+        const Number eta = DP::regularize(DP::plastic_viscosity(strength,rate),minimum,maximum);
+        ViscosityAD::extract(eta,dp,de);
+        return eta.val();
+      }
+    }
+#endif
 
     template <int dim>
     void
@@ -45,7 +84,7 @@ namespace aspect
         {
           // To avoid negative yield strengths and eventually viscosities,
           // we make sure the pressure is not negative
-          const double pressure=std::max(in.pressure[i],0.0);
+          const double pressure = DruckerPragerFunctions::positive_pressure(in.pressure[i]);
 
           // calculate effective viscosity
           if (in.requests_property(MaterialProperties::viscosity))
@@ -53,7 +92,7 @@ namespace aspect
               Assert(std::isfinite(in.strain_rate[i].norm()),
                      ExcMessage("Invalid strain_rate in the MaterialModelInputs. This is likely because it was "
                                 "not filled by the caller."));
-              const SymmetricTensor<2,dim> strain_rate_deviator = Utilities::Tensors::consistent_deviator(in.strain_rate[i]);
+
 
               // For the very first time this function is called
               // (the first iteration of the first timestep), this function is called
@@ -70,85 +109,110 @@ namespace aspect
               // The negative of the second principle invariant is equal to 0.5 e_dot_dev_ij e_dot_dev_ji,
               // where e_dot_dev is the deviatoric strain rate tensor. The square root of this quantity
               // gives the common definition of effective strain rate.
-              const double edot_ii_strict = (this->simulator_is_past_initialization() == false
-                                             ?
-                                             // no simulator object available via
-                                             // the SimulatorAccess base class, or the
-                                             // Simulator itself has not been completely
-                                             // initialized. This might mean that we are
-                                             // in a unit test, or at least that we can't
-                                             // rely on any simulator information
-                                             std::fabs(Utilities::Tensors::consistent_second_invariant_of_deviatoric_tensor(strain_rate_deviator))
-                                             :
-                                             // simulator object is available, but we need to treat the
-                                             // first time step separately
-                                             ((this->get_timestep_number() == 0)
-                                              &&
-                                              (in.strain_rate[i].norm() <= std::numeric_limits<double>::min())
-                                              ?
-                                              reference_strain_rate * reference_strain_rate
-                                              :
-                                              std::fabs(Utilities::Tensors::consistent_second_invariant_of_deviatoric_tensor(strain_rate_deviator))));
+              const bool use_reference_rate = this->simulator_is_past_initialization()
+                                              && this->get_timestep_number() == 0
+                                              && in.strain_rate[i].norm() <= std::numeric_limits<double>::min();
+              MaterialModel::Rheology::DruckerPragerParameters drucker_prager_parameters;
+              drucker_prager_parameters.cohesion = cohesion;
+              drucker_prager_parameters.angle_internal_friction = angle_of_internal_friction;
+              drucker_prager_parameters.max_yield_stress = std::numeric_limits<double>::infinity();
 
-              const double strain_rate_effective = edot_ii_strict;
-
-              // In later time steps, we still need to care about cases of very small
-              // strain rates. We expect the viscosity to approach the maximum_viscosity
-              // in these cases. This check prevents a division-by-zero.
-              if (std::sqrt(strain_rate_effective) <= std::numeric_limits<double>::min())
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+              if (derivative_backend == DerivativeBackend::sfad && derivatives != nullptr &&
+                  in.requests_property(MaterialProperties::additional_outputs) &&
+                  (!use_reference_rate || reference_strain_rate > std::numeric_limits<double>::min()))
                 {
-                  out.viscosities[i] = maximum_viscosity;
-
-                  if (derivatives != nullptr)
-                    {
-                      derivatives->viscosity_derivative_wrt_strain_rate[i] = 0.0;
-                      derivatives->viscosity_derivative_wrt_pressure[i] = 0.0;
-                    }
+                  out.viscosities[i] = sacado_viscosity_derivatives<ViscosityAD::Fixed<dim>>(
+                                         in.pressure[i], in.strain_rate[i], drucker_prager_parameters,
+                                         minimum_viscosity, maximum_viscosity, use_reference_rate, reference_strain_rate,
+                                         derivatives->viscosity_derivative_wrt_pressure[i],
+                                         derivatives->viscosity_derivative_wrt_strain_rate[i]);
+                  Assert(std::isfinite(out.viscosities[i]), ExcMessage("Nonfinite SFad viscosity."));
                 }
               else
+#endif
                 {
-                  MaterialModel::Rheology::DruckerPragerParameters drucker_prager_parameters;
-                  drucker_prager_parameters.cohesion = cohesion;
-                  drucker_prager_parameters.angle_internal_friction = angle_of_internal_friction;
-                  drucker_prager_parameters.max_yield_stress = std::numeric_limits<double>::infinity();
+                  const auto strain_rate_deviator = Utilities::Tensors::consistent_deviator(in.strain_rate[i]);
+                  const double edot_ii_strict = use_reference_rate
+                                                ? reference_strain_rate * reference_strain_rate
+                                                : std::fabs(Utilities::Tensors::consistent_second_invariant_of_deviatoric_tensor(strain_rate_deviator));
 
-                  // plasticity
-                  const double eta_plastic = drucker_prager_plasticity.compute_viscosity(pressure,
-                                                                                         std::sqrt(strain_rate_effective),
-                                                                                         drucker_prager_parameters);
+                  const double strain_rate_effective = edot_ii_strict;
 
-                  const double viscosity_pressure_derivative = drucker_prager_plasticity.compute_derivative(angle_of_internal_friction,std::sqrt(strain_rate_effective));
-
-                  // Cut off the viscosity between a minimum and maximum value to avoid
-                  // a numerically unfavourable large viscosity range.
-                  const double effective_viscosity = 1.0 / ( ( 1.0 / ( eta_plastic + minimum_viscosity ) ) + ( 1.0 / maximum_viscosity ) );
-
-                  Assert(dealii::numbers::is_finite(effective_viscosity), ExcMessage ("Error: Viscosity is not finite."));
-
-                  out.viscosities[i] = effective_viscosity;
-
-                  Assert(dealii::numbers::is_finite(out.viscosities[i]),
-                         ExcMessage ("Error: Averaged viscosity is not finite."));
-
-                  if (derivatives != nullptr && in.requests_property(MaterialProperties::additional_outputs))
+                  // In later time steps, we still need to care about cases of very small
+                  // strain rates. We expect the viscosity to approach the maximum_viscosity
+                  // in these cases. This check prevents a division-by-zero.
+                  if (std::sqrt(strain_rate_effective) <= std::numeric_limits<double>::min())
                     {
-                      const double averaging_factor = maximum_viscosity * maximum_viscosity
-                                                      / ((eta_plastic + minimum_viscosity + maximum_viscosity) * (eta_plastic + minimum_viscosity + maximum_viscosity));
-                      const SymmetricTensor<2,dim> effective_viscosity_strain_rate_derivatives
-                        = -0.5 * averaging_factor * (eta_plastic / edot_ii_strict) * strain_rate_deviator;
-                      const double effective_viscosity_pressure_derivatives = averaging_factor * viscosity_pressure_derivative;
+                      out.viscosities[i] = maximum_viscosity;
 
-                      derivatives->viscosity_derivative_wrt_strain_rate[i] = deviator_tensor<dim>() * effective_viscosity_strain_rate_derivatives;
+                      if (derivatives != nullptr)
+                        {
+                          derivatives->viscosity_derivative_wrt_strain_rate[i] = 0.0;
+                          derivatives->viscosity_derivative_wrt_pressure[i] = 0.0;
+                        }
+                    }
+                  else
+                    {
+                      // plasticity
+                      const double eta_plastic = drucker_prager_plasticity.compute_viscosity(pressure,
+                                                                                             std::sqrt(strain_rate_effective),
+                                                                                             drucker_prager_parameters);
 
-                      derivatives->viscosity_derivative_wrt_pressure[i] = effective_viscosity_pressure_derivatives;
+                      // Cut off the viscosity between a minimum and maximum value to avoid
+                      // a numerically unfavourable large viscosity range.
+                      const double effective_viscosity = DruckerPragerFunctions::regularize(eta_plastic, minimum_viscosity, maximum_viscosity);
 
-                      Assert(dealii::numbers::is_finite(derivatives->viscosity_derivative_wrt_pressure[i]),
-                             ExcMessage ("Error: Averaged viscosity_derivative_wrt_pressure is not finite."));
-                      for (int x = 0; x < dim; ++x)
-                        for (int y = 0; y < dim; ++y)
-                          Assert(dealii::numbers::is_finite(derivatives->viscosity_derivative_wrt_strain_rate[i][x][y]),
-                                 ExcMessage ("Error: Averaged viscosity_derivative_wrt_strain_rate is not finite."));
+                      Assert(dealii::numbers::is_finite(effective_viscosity), ExcMessage ("Error: Viscosity is not finite."));
 
+                      out.viscosities[i] = effective_viscosity;
+
+                      Assert(dealii::numbers::is_finite(out.viscosities[i]),
+                             ExcMessage ("Error: Averaged viscosity is not finite."));
+
+                      if (derivatives != nullptr && in.requests_property(MaterialProperties::additional_outputs))
+                        {
+                          auto &de = derivatives->viscosity_derivative_wrt_strain_rate[i];
+                          auto &dp = derivatives->viscosity_derivative_wrt_pressure[i];
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+                          if (derivative_backend == DerivativeBackend::sacado)
+                            {
+                              namespace AD = dealii::Differentiation::AD;
+                              using Dynamic = typename AD::ScalarFunction<dim,AD::NumberTypes::sacado_dfad,double>::ad_type;
+                              sacado_viscosity_derivatives<Dynamic>(in.pressure[i], in.strain_rate[i], drucker_prager_parameters,
+                                                         minimum_viscosity, maximum_viscosity, use_reference_rate,
+                                                         reference_strain_rate, dp, de);
+                            }
+                          else
+#endif
+                            {
+                              const double sum = eta_plastic + minimum_viscosity + maximum_viscosity;
+                              const double averaging_factor = maximum_viscosity * maximum_viscosity / (sum * sum);
+                              // For plane strain the full 3D deviator is traceless.
+                              // Its in-plane slice need not be traceless.
+                              de = -0.5 * averaging_factor * (eta_plastic / edot_ii_strict) * strain_rate_deviator;
+                              dp = averaging_factor * drucker_prager_plasticity.compute_derivative(angle_of_internal_friction,
+                                                                                                  std::sqrt(strain_rate_effective));
+                              if (derivative_backend == DerivativeBackend::legacy)
+                                de = deviator_tensor<dim>() * de;
+                              else
+                                {
+                                  if (use_reference_rate)
+                                    de = 0.0;
+                                  // max(p,0) selects p at equality, as in the AD path.
+                                  if (in.pressure[i] < 0.0)
+                                    dp = 0.0;
+                                }
+                            }
+
+                          Assert(dealii::numbers::is_finite(derivatives->viscosity_derivative_wrt_pressure[i]),
+                                 ExcMessage ("Error: Averaged viscosity_derivative_wrt_pressure is not finite."));
+                          for (int x = 0; x < dim; ++x)
+                            for (int y = 0; y < dim; ++y)
+                              Assert(dealii::numbers::is_finite(derivatives->viscosity_derivative_wrt_strain_rate[i][x][y]),
+                                     ExcMessage ("Error: Averaged viscosity_derivative_wrt_strain_rate is not finite."));
+
+                        }
                     }
                 }
             }
@@ -201,6 +265,12 @@ namespace aspect
           prm.enter_subsection ("Viscosity");
           {
 
+            prm.declare_entry ("Viscosity derivative backend", "legacy",
+                               Patterns::Selection("legacy|analytic|sacado|sacado sfad"),
+                               "Derivatives supplied to Newton. Legacy preserves the historical projection "
+                               "and pressure derivative. Analytic differentiates the plane strain invariant "
+                               "and pressure floor. Sacado computes the same derivatives by forward AD "
+                               "with DFad. Sacado sfad computes viscosity and derivatives together with fixed-size AD. Both require Sacado. At zero pressure both use the right derivative.");
             prm.declare_entry ("Minimum viscosity", "1e19",
                                Patterns::Double (0.),
                                "The value of the minimum viscosity cutoff $\\eta_min$. Units: \\si{\\pascal\\second}.");
@@ -244,6 +314,14 @@ namespace aspect
           thermal_conductivities     = prm.get_double ("Thermal conductivity");
           prm.enter_subsection ("Viscosity");
           {
+            const std::string backend = prm.get("Viscosity derivative backend");
+            derivative_backend = backend == "legacy" ? DerivativeBackend::legacy :
+                                 backend == "analytic" ? DerivativeBackend::analytic :
+                                 backend == "sacado" ? DerivativeBackend::sacado : DerivativeBackend::sfad;
+#ifndef DEAL_II_TRILINOS_WITH_SACADO
+            AssertThrow(derivative_backend != DerivativeBackend::sacado && derivative_backend != DerivativeBackend::sfad,
+                        ExcMessage("The sacado viscosity derivative backend requires deal.II with Sacado."));
+#endif
             minimum_viscosity          = prm.get_double ("Minimum viscosity");
             maximum_viscosity          = prm.get_double ("Maximum viscosity");
             reference_strain_rate      = prm.get_double ("Reference strain rate");

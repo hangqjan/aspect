@@ -43,6 +43,7 @@ namespace aspect
 {
   namespace MaterialModel
   {
+    template <int dim> class ViscoPlasticControl;
     /**
      * Additional output fields for the plastic parameters weakened (or hardened)
      * by strain to be added to the MaterialModel::MaterialModelOutputs structure
@@ -237,12 +238,17 @@ namespace aspect
 
 
         private:
+          friend class ::aspect::MaterialModel::ViscoPlasticControl<dim>;
 
           /**
            * Reference strain rate for the first non-linear iteration
            * in the first time step.
            */
           double ref_strain_rate;
+
+          // Only the optional derivative replay needs the fixed grain size.
+          bool use_sacado_derivatives = false;
+          double derivative_grain_size = 0.0;
 
           /**
            * Minimum and maximum viscosities used to improve the

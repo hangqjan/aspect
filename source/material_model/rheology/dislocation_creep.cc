@@ -19,6 +19,7 @@
 */
 
 
+#include <aspect/material_model/rheology/creep_viscosity_functions.h>
 #include <aspect/material_model/rheology/dislocation_creep.h>
 #include <aspect/utilities.h>
 
@@ -99,10 +100,7 @@ namespace aspect
         // A: prefactor, edot_ii: square root of second invariant of deviatoric strain rate tensor,
         // E: activation energy, P: pressure,
         // V; activation volume, n: stress exponent, R: gas constant, T: temperature.
-        double viscosity = 0.5 * std::pow(p.prefactor,-1/p.stress_exponent) *
-                           std::exp((p.activation_energy + pressure*p.activation_volume)/
-                                    (constants::gas_constant*temperature*p.stress_exponent)) *
-                           std::pow(strain_rate,((1. - p.stress_exponent)/p.stress_exponent));
+        double viscosity = dislocation_viscosity(strain_rate,pressure,temperature,p);
 
         Assert (viscosity > 0.0,
                 ExcMessage ("Negative dislocation viscosity detected. This is unphysical and should not happen. "

@@ -9,6 +9,11 @@
 #include <aspect/adjoint/operators/stokes_coefficient_vjp.h>
 #include <aspect/simulator/assemblers/stokes.h>
 
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+#  include <aspect/simulator/assemblers/stokes_viscosity.h>
+#  include <deal.II/differentiation/ad.h>
+#endif
+
 #include <deal.II/base/quadrature_lib.h>
 #include <deal.II/dofs/dof_handler.h>
 #include <deal.II/fe/fe_q.h>
@@ -291,6 +296,106 @@ namespace
               << " comparisons=" << comparisons << " max scaled error=" << maximum_scaled_error << '\n';
   }
 
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+  // Differentiate one quadrature sample at a time. Assemble the two forward
+  // entries with shape functions, independently of the VJP's reconstructed
+  // state and seed. Non-viscous terms are constant in this partial derivative.
+  template <int dim>
+  std::vector<double> sacado_viscosity_gradient(const CellOracle<dim> &cell,
+                                                const unsigned int terms)
+  {
+    namespace AD = dealii::Differentiation::AD;
+    using Helper = AD::ScalarFunction<dim, AD::NumberTypes::sacado_dfad, double>;
+    using Number = typename Helper::ad_type;
+    const dealii::FEValuesExtractors::Scalar viscosity(0);
+    const dealii::FEValuesExtractors::Vector velocity(0);
+    dealii::FEValues<dim> values(cell.mapping, cell.fe, cell.quadrature,
+                                 dealii::update_gradients | dealii::update_JxW_values);
+    values.reinit(cell.dofs.begin_active());
+    const unsigned int n = cell.fe.dofs_per_cell;
+    std::vector<double> result(cell.eta.size());
+    for (unsigned int q = 0; q < result.size(); ++q)
+      {
+        Helper helper(1);
+        helper.register_independent_variable(cell.eta[q], viscosity);
+        const Number eta = helper.get_sensitive_variables(viscosity);
+        Number contraction = 0.0;
+        for (unsigned int i = 0; i < n; ++i)
+          for (unsigned int j = 0; j < n; ++j)
+            {
+              Number entry = 0.0;
+              if (terms & 1)
+                entry += aspect::Assemblers::viscous_strain_entry(
+                           eta, values[velocity].symmetric_gradient(i,q),
+                           values[velocity].symmetric_gradient(j,q));
+              if (terms & 2)
+                entry += aspect::Assemblers::compressible_viscosity_entry(
+                           eta, values[velocity].divergence(i,q),
+                           values[velocity].divergence(j,q));
+              contraction += cell.dual[i] * entry * cell.state[j] * values.JxW(q);
+            }
+        helper.register_dependent_variable(contraction);
+        dealii::Vector<double> gradient(1);
+        helper.compute_gradient(gradient);
+        result[q] = gradient[0];
+      }
+    return result;
+  }
+
+  template <int dim>
+  void check_sacado_viscosity(std::ostream *csv)
+  {
+    CellOracle<dim> cell;
+    for (const unsigned int terms : {1u, 2u, 3u, 7u})
+      {
+        const auto ad = sacado_viscosity_gradient(cell, terms);
+        aspect::Assemblers::Manager<dim> manager;
+        select_terms(manager, terms);
+        const auto registry = standard_stokes_coefficient_derivatives<dim>();
+        StokesCoefficientPullback<dim> pullback(manager, {}, registry);
+        for (const double scaling : {0.2, 1.0, 7.0})
+          {
+            INFO("dim=" << dim << " terms=" << terms << " pressure scaling=" << scaling);
+            MaterialModelOutputAdjoints<dim> material(ad.size());
+            StokesReferenceSampleAdjoints reference(ad.size());
+            pullback.add(manager, {}, {cell.points, cell.seeds, scaling, StokesCoefficientSampling::unaveraged},
+                         material, reference);
+            double max_error = 0.0;
+            double ad_direction = 0.0, hand_direction = 0.0;
+            std::vector<double> direction(ad.size());
+            for (unsigned int q = 0; q < ad.size(); ++q)
+              {
+                INFO("q=" << q);
+                REQUIRE(ad[q] == Approx(material.viscosities[q]).epsilon(1.e-12).margin(1.e-13));
+                max_error = std::max(max_error, std::abs(ad[q]-material.viscosities[q]));
+                direction[q] = 0.3 + 0.05*std::sin(0.8*(q+1));
+                ad_direction += ad[q]*direction[q];
+                hand_direction += material.viscosities[q]*direction[q];
+              }
+            REQUIRE(std::abs(hand_direction) > 1.e-8);
+            for (const double h : {1.e-3, 2.e-4, 4.e-5})
+              {
+                INFO("h=" << h);
+                auto plus = cell.eta, minus = cell.eta;
+                for (unsigned int q = 0; q < ad.size(); ++q)
+                  {
+                    plus[q] += h*direction[q];
+                    minus[q] -= h*direction[q];
+                  }
+                const double fd = (cell.residual(terms,scaling,plus,cell.density,cell.points)
+                                   - cell.residual(terms,scaling,minus,cell.density,cell.points))/(2.0*h);
+                REQUIRE(fd == Approx(ad_direction).epsilon(2.e-6).margin(2.e-8));
+                REQUIRE(fd == Approx(hand_direction).epsilon(2.e-6).margin(2.e-8));
+                if (csv)
+                  *csv << dim << ',' << terms << ',' << scaling << ',' << h << ','
+                       << ad_direction << ',' << hand_direction << ',' << fd << ','
+                       << max_error << '\n';
+              }
+          }
+      }
+  }
+#endif
+
   template <int dim>
   class UnregisteredBase : public aspect::Assemblers::StokesIncompressibleTerms<dim>
   {};
@@ -329,6 +434,20 @@ namespace
       }
   };
 }
+
+#ifdef DEAL_II_TRILINOS_WITH_SACADO
+TEST_CASE("Sacado Stokes viscosity entries match hand VJP and independent FE differences",
+          "[adjoint][stokes-coefficient-vjp][stokes-sacado]")
+{
+  std::ostringstream csv;
+  const bool export_csv = std::getenv("ASPECT_STOKES_SACADO_CSV") != nullptr;
+  csv << std::setprecision(17) << "dim,terms,pressure_scaling,h,ad,hand,fd,max_point_error\n";
+  check_sacado_viscosity<2>(export_csv ? &csv : nullptr);
+  check_sacado_viscosity<3>(export_csv ? &csv : nullptr);
+  if (export_csv)
+    std::cout << csv.str();
+}
+#endif
 
 TEST_CASE("adjoint Stokes coefficient VJPs match independent local FE residuals", "[adjoint][stokes-coefficient-vjp]")
 {

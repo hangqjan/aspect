@@ -30,6 +30,7 @@ namespace aspect
 {
   namespace MaterialModel
   {
+    template <int dim> class ViscoPlasticControl;
     namespace Rheology
     {
       /**
@@ -195,6 +196,7 @@ namespace aspect
                                                    const double effective_strain_rate) const;
 
         private:
+          friend class ::aspect::MaterialModel::ViscoPlasticControl<dim>;
 
           /**
            * The Drucker-Prager rheology is a simple plastic model

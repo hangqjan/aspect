@@ -130,6 +130,9 @@ namespace aspect
 
       private:
 
+        enum class DerivativeBackend {legacy, analytic, sacado, sfad};
+        DerivativeBackend derivative_backend = DerivativeBackend::legacy;
+
         double reference_T;
         double thermal_conductivities;
 
