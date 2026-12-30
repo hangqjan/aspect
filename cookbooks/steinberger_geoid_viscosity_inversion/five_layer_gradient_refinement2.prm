@@ -1,0 +1,9 @@
+# r=2 follows the smoke setup but provides quadrature coverage for all five
+# M8 viscosity intervals, including the 400--520 km control layer.
+include $ASPECT_SOURCE_DIR/cookbooks/steinberger_geoid_viscosity_inversion/five_layer_gradient_smoke.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/steinberger-geoid-five-layer-gradient-r2
+
+subsection Mesh refinement
+  set Initial global refinement = 2
+end

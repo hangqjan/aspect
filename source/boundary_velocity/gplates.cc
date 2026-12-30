@@ -667,6 +667,50 @@ namespace aspect
 
     template <int dim>
     void
+    GPlates<dim>::reset_runtime_state_for_new_evaluation ()
+    {
+      // A normal ASPECT run advances monotonically, so update() only has to
+      // load newer files. Initial-temperature optimization deliberately
+      // restores an earlier simulator time for every reduced-objective
+      // evaluation. Recreate both lookup objects and load the pair that
+      // brackets that restored time instead of retaining stale future files.
+      lookup = std::make_unique<internal::GPlatesLookup<dim>>(pointone, pointtwo);
+      old_lookup = std::make_unique<internal::GPlatesLookup<dim>>(pointone, pointtwo);
+      time_dependent = true;
+      time_weight = 0.0;
+
+      const double time_since_start = this->get_time() - first_data_file_model_time;
+      const int time_steps_since_start =
+        time_since_start > 0.0
+        ? static_cast<int>(time_since_start / data_file_time_step)
+        : 0;
+      current_file_number = decreasing_file_order
+                            ? first_data_file_number - time_steps_since_start
+                            : first_data_file_number + time_steps_since_start;
+
+      // Loading both files is essential even when the restored time is an
+      // exact file time: boundary_velocity() interpolates lookup and
+      // old_lookup, with time_weight = 0 selecting the older/current file.
+      update_data(/* load_both_files = */ true);
+
+      if (time_dependent && time_since_start >= 0.0)
+        {
+          time_weight = (time_since_start / data_file_time_step)
+                        - std::abs(current_file_number - first_data_file_number);
+          AssertThrow(0.0 <= time_weight && time_weight <= 1.0,
+                      ExcMessage("GPlates reset produced an invalid interpolation weight."));
+        }
+
+      this->get_pcout() << "   Reset GPlates boundary velocity to model time "
+                        << this->get_time()
+                        << ", file " << current_file_number
+                        << ", interpolation weight " << time_weight << '.' << std::endl;
+    }
+
+
+
+    template <int dim>
+    void
     GPlates<dim>::update_data (const bool load_both_files)
     {
       // If the time step was large enough to move forward more

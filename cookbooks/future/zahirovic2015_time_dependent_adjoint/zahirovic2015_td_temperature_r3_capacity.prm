@@ -1,0 +1,9 @@
+# First distributed capacity measurement. Keep exactly the qualified physics,
+# time-step count and cached trajectory policy; change only spatial resolution.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_pilot.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-step2-cached-steinberger-boundaries/output
+
+subsection Mesh refinement
+  set Initial global refinement = 3
+end

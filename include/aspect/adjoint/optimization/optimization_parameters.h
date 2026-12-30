@@ -43,13 +43,26 @@ namespace aspect
       if (!(lower_bound <= upper_bound))
         throw std::invalid_argument("Optimization lower bound must not exceed upper bound.");
     }
-    /** Backward-compatible initial-temperature validation entry point. */
+
+    inline void
+    validate_initial_temperature_optimization_parameters(
+      const unsigned int history, const double gradient, const double step,
+      const double radius, const double lower, const double upper,
+      const double physical_temperature_lower_bound,
+      const double physical_temperature_upper_bound)
+    {
+      validate_bound_constrained_optimization_parameters(history, gradient, step, radius, lower, upper);
+      if (!(physical_temperature_lower_bound <= physical_temperature_upper_bound))
+        throw std::invalid_argument("Optimization physical temperature lower bound must not exceed upper bound.");
+    }
+
+    /** Backward-compatible 6-argument initial-temperature validation entry point. */
     inline void
     validate_initial_temperature_optimization_parameters(
       const unsigned int history, const double gradient, const double step,
       const double radius, const double lower, const double upper)
     {
-      validate_bound_constrained_optimization_parameters(history,gradient,step,radius,lower,upper);
+      validate_bound_constrained_optimization_parameters(history, gradient, step, radius, lower, upper);
     }
   }
 }

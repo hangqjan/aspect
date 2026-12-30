@@ -1,0 +1,19 @@
+# Directional-adjoint qualification at the r=4 generation-14 state. This is a
+# diagnostic only: no optimization iteration is performed and the source state
+# is copied into an independent output directory by the launcher.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r4_10ma_lbfgs_depth_profile_unregularized_normalized_384.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r4-10ma-lbfgs-depth-profile-unregularized-normalized-gradient-check-384/output
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 0
+    set Output verbosity = 1
+    set Trust-region diagnostics verbosity = 0
+    # 0.5, 0.25, 0.125, 0.0625 K RMS along normalized negative gradient.
+    set Directional derivative check initial RMS step = 0.5
+    set Directional derivative check levels = 4
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r4-10ma-lbfgs-depth-profile-unregularized-normalized-gradient-check-384/output/optimization_state
+    set Resume optimization state = true
+  end
+end

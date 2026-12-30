@@ -93,6 +93,20 @@ namespace aspect
         public:
           virtual ~InstantaneousInterface() = default;
 
+          /**
+           * Delimit one complete evaluation of the current forward Stokes
+           * state. Implementations may share expensive intermediates only
+           * within this scope. The default preserves existing objectives.
+           */
+          virtual void
+          begin_evaluation() const
+          {}
+
+          /** End the evaluation begun by begin_evaluation(). */
+          virtual void
+          end_evaluation() const
+          {}
+
           virtual void
           assemble_adjoint_right_hand_side(LinearAlgebra::BlockVector &right_hand_side) const = 0;
 
@@ -231,6 +245,21 @@ namespace aspect
 
           /**
            * Evaluate all active objective functionals for the current forward
+           * solution without assembling adjoint right hand sides.
+           */
+          std::vector<std::unique_ptr<ObjectiveResult>>
+          evaluate_instantaneous_objectives() const;
+
+          /**
+           * Assemble adjoint right hand sides for previously evaluated
+           * instantaneous objective results.
+           */
+          void
+          assemble_instantaneous_right_hand_sides(
+            std::vector<std::unique_ptr<ObjectiveResult>> &objective_results) const;
+
+          /**
+           * Evaluate all active objective functionals for the current forward
            * solution and assemble their adjoint right hand side contributions.
            *
            * @return Objective values and right hand sides for all active
@@ -243,6 +272,14 @@ namespace aspect
            * assembly and never treats it as an unscaled physical seed. */
           std::vector<NativeConservativeEvaluation<dim>>
           evaluate_native_conservative_objectives() const;
+
+          /** Begin an evaluation scope for every instantaneous objective. */
+          void
+          begin_instantaneous_evaluation() const;
+
+          /** End an evaluation scope for every instantaneous objective. */
+          void
+          end_instantaneous_evaluation() const;
 
           /** Evaluate all terminal objectives once at the current state. */
           std::map<std::string, double>

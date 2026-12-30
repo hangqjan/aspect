@@ -1,0 +1,20 @@
+# Diagnose the 50 Ma failure path using the Picard-iterated-Stokes
+# time-dependent temperature adjoint.  The prior failure occurred during the
+# optimizer's restored baseline evaluation near 26.3 Ma, not in the initial
+# forward trajectory.  End at 27 Ma and keep zero optimization updates so the
+# run executes the initial forward, then the restored objective/gradient
+# evaluation, without spending resources on trial controls.
+
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_50ma_lbfgs_depth_profile_regularized_rms_fixed_50kyr_12h_576.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-50ma-iterated-stokes-adjoint-smoke-27ma-576/output
+set End time = 27e6
+set Nonlinear solver scheme = single Advection, iterated Stokes, adjoint temperature
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 0
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-50ma-iterated-stokes-adjoint-smoke-27ma-576/output/optimization_state
+    set Resume optimization state = false
+  end
+end

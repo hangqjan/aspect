@@ -74,7 +74,11 @@ def scalar_grid(path: str | Path, field: str) -> tuple[np.ndarray, np.ndarray, n
     grid = np.full((len(y), len(x)), np.nan)
     ix = {round(float(value), 12): index for index, value in enumerate(x)}
     iy = {round(float(value), 12): index for index, value in enumerate(y)}
-    for point, value in zip(points, values, strict=True):
+    if len(points) != len(values):
+        raise ValueError(f"{path}: {field} has {len(values)} values for {len(points)} points")
+    # Keep the benchmark tooling compatible with the system Python 3.9 used
+    # on the login host; zip(strict=True) is available only from Python 3.10.
+    for point, value in zip(points, values):
         grid[iy[round(float(point[1]), 12)], ix[round(float(point[0]), 12)]] = value
     if np.isnan(grid).any():
         raise ValueError(f"{path}: {field} is not a complete structured point grid")

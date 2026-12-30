@@ -80,8 +80,10 @@ namespace aspect
 
 
     /**
-     * A reduced-control vector whose primal inner product is the cached
-     * consistent-temperature mass matrix.  The vector remains a primal vector:
+     * A reduced-control vector whose primal inner product is a positive scalar
+     * multiple of the cached consistent-temperature mass matrix.  Temperature
+     * controls use M/V, so their norm is a temperature RMS rather than an
+     * extensive K sqrt(volume) quantity. The vector remains a primal vector:
      * O4 supplies the Riesz representative as its gradient, so ROL's default
      * self-dual representation is the intended one.
      */
@@ -90,20 +92,24 @@ namespace aspect
       public:
         ROLReducedL2Vector(const dealii::IndexSet &locally_owned_elements,
                            const MPI_Comm communicator,
-                           const std::shared_ptr<const LinearAlgebra::SparseMatrix> &mass_matrix);
+                           const std::shared_ptr<const LinearAlgebra::SparseMatrix> &mass_matrix,
+                           double metric_scale = 1.0);
 
         ROLReducedL2Vector(const LinearAlgebra::Vector &vector,
-                           const std::shared_ptr<const LinearAlgebra::SparseMatrix> &mass_matrix);
+                           const std::shared_ptr<const LinearAlgebra::SparseMatrix> &mass_matrix,
+                           double metric_scale = 1.0);
 
         double dot(const ROL::Vector<double> &vector) const override;
         ROL::Ptr<ROL::Vector<double>> clone() const override;
 
         const std::shared_ptr<const LinearAlgebra::SparseMatrix> &mass_matrix() const;
+        double metric_scale() const;
 
       private:
         void assert_metric_compatible(const ROLReducedL2Vector &other) const;
 
         std::shared_ptr<const LinearAlgebra::SparseMatrix> metric_mass_matrix;
+        double metric_scale_factor;
     };
 
 

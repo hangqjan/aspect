@@ -1,0 +1,10 @@
+# Long four-node continuation from the atomically published warm state.
+# 120 iterations is sized from the measured 5-6 minute accepted-update time
+# on 384 ranks; an allocation timeout can only discard the current trial.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_resumable_192_resume.prm
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 120
+  end
+end

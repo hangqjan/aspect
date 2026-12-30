@@ -40,6 +40,60 @@ the authoritative 16 by 16 input intact. The 16 by 16 Q1 run reached
 step without artificial or entropy viscosity. Future inverse-observation work
 uses the 32 by 32 trajectory unless a deliberate coarse-grid study is intended.
 
+## Current-code synthetic-twin qualification
+
+The run_current_synthetic_twin.py helper is the independent,
+current-production qualification path. It does not use the retired diagnostic
+executable or its special observation hooks. Instead, it generates the
+documented G-ADOPT reference initial field on the 32 by 32 Q1 grid, runs a
+ten-transition truth trajectory with the requested ASPECT binary, converts
+its terminal temperature from normal VTK output to the generic
+structured-data observation format, and starts from the same background field
+with the Gaussian anomaly removed.
+
+Run the derivative qualification and the small L-BFGS regression in separate,
+new working directories:
+
+    python3 benchmarks/adjoint_gadopt_mantle_convection/run_current_synthetic_twin.py \
+      build-refactor-nounity/aspect-release --mode taylor \
+      --work-dir /scratch/.../gadopt-taylor
+
+    python3 benchmarks/adjoint_gadopt_mantle_convection/run_current_synthetic_twin.py \
+      build-refactor-nounity/aspect-release --mode optimize \
+      --work-dir /scratch/.../gadopt-optimize
+
+The Taylor log must end in ASPECT_O6_TAYLOR_SUMMARY with final order at least
+1.5. The optimization mode uses 12 L-BFGS iterations and records its accepted
+objective values as ASPECT_O6_REDUCED_OBJECTIVE in inverse_optimize.log. This
+is deliberately a current-code regression of the reduced initial-temperature
+adjoint and optimizer; it is not numerically identical to the archived
+G-ADOPT diagnostic experiment below.
+
+### Incremental-complexity ladder
+
+Use the same synthetic twin to qualify one new dependency at a time before it
+is enabled in a large Earth-model inversion. The stages are cumulative:
+
+| stage | newly activated dependency | required evidence |
+| --- | --- | --- |
+| `constant-viscosity` | fixed free-slip reference | Taylor and 12-step L-BFGS |
+| `temperature-viscosity` | pointwise `T -> eta -> Stokes -> T` | Taylor and L-BFGS |
+| `temperature-viscosity-entropy-viscosity` | active entropy-viscosity coefficient transpose | nonzero artificial-viscosity seeds, Taylor and L-BFGS |
+| `temperature-viscosity-entropy-viscosity-time-dependent-boundary` | accepted forward constraint graph with a time-varying, nonzero but tangential top velocity | Taylor and L-BFGS |
+
+For the final stage, repeat the Taylor test with sparse trajectory anchors:
+
+    python3 benchmarks/adjoint_gadopt_mantle_convection/run_current_synthetic_twin.py \
+      build-refactor-nounity/aspect-release \
+      --stage temperature-viscosity-entropy-viscosity-time-dependent-boundary \
+      --trajectory-anchor-spacing 5 --mode taylor \
+      --work-dir /scratch/.../gadopt-full-physics-sparse-k5-taylor
+
+`ASPECT_ADJOINT_SPARSE_STORAGE` must report a positive replay count in the
+reverse phase; the Taylor order must remain at least 1.5 and agree with the
+dense-anchor run. This verifies that lower disk storage comes from deterministic
+forward replay between anchors, rather than from omitting reverse dependencies.
+
 中文说明：本目录保存位于 O8 和 O9 之间的 TD-GADOPT 基准配置。O9 的稀疏
 重放仍暂停；当前参考算例保留每一个时间步的稠密轨迹。`reference_forward.prm`
 使用 16×16 串行网格、Q2/Q1 速度-压力、连续 Q1 温度，并以 ASPECT 的固定

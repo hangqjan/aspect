@@ -1,0 +1,10 @@
+# I/O-control companion to the r=5 capacity case.  The terminal-temperature
+# objective and its time-dependent adjoint do not consume visualization data,
+# so omit the forced timestep-zero VTU output while retaining statistics.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r5_capacity.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r5-step2-cached-steinberger-boundaries-192-no-visualization/output
+
+subsection Postprocess
+  set List of postprocessors = basic statistics
+end

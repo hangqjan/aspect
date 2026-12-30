@@ -138,6 +138,77 @@ namespace aspect
                                      const double surface_gravity);
 
     /**
+     * Fast $O(l_{\max}^2)$ evaluator for orthonormal real spherical harmonics
+     * matching Utilities::real_spherical_harmonic(l, m, theta, phi) to
+     * machine precision using precomputed three-term Associated Legendre
+     * recurrence coefficients and azimuthal angle-addition recurrences.
+     */
+    class RealSphericalHarmonicEvaluator
+    {
+      public:
+        explicit RealSphericalHarmonicEvaluator(const unsigned int max_degree);
+
+        /**
+         * Evaluate all real spherical harmonics for 0 <= m <= l <= max_degree
+         * at colatitude @p theta and longitude @p phi. Results are stored in
+         * cosine_values[idx(l, m)] and sine_values[idx(l, m)] where
+         * idx(l, m) = l * (l + 1) / 2 + m.
+         */
+        void
+        evaluate(const double theta,
+                 const double phi,
+                 std::vector<double> &cosine_values,
+                 std::vector<double> &sine_values) const;
+
+        /**
+         * Evaluate directly from a 3D Cartesian point (x, y, z) without
+         * calling transcendental trigonometric functions.
+         */
+        void
+        evaluate_cartesian(const double x,
+                           const double y,
+                           const double z,
+                           const double radius,
+                           std::vector<double> &cosine_values,
+                           std::vector<double> &sine_values) const;
+
+        static unsigned int
+        flat_index(const unsigned int degree,
+                   const unsigned int order)
+        {
+          return (degree * (degree + 1)) / 2 + order;
+        }
+
+        unsigned int
+        maximum_degree() const
+        {
+          return max_degree_value;
+        }
+
+        unsigned int
+        total_modes() const
+        {
+          return total_mode_count;
+        }
+
+      private:
+        void
+        evaluate_from_trig(const double cos_theta,
+                           const double sin_theta,
+                           const double cos_phi,
+                           const double sin_phi,
+                           std::vector<double> &cosine_values,
+                           std::vector<double> &sine_values) const;
+
+        unsigned int max_degree_value;
+        unsigned int total_mode_count;
+        std::vector<double> diag_factor;
+        std::vector<double> subdiag_factor;
+        std::vector<double> rec_a;
+        std::vector<double> rec_b;
+    };
+
+    /**
      * Apply the discrete density transpose of one of the two raw volume
      * moments used by the coupled self-gravitating geoid operator.  The
      * surface moment uses r^l/R^(l+1), whereas the CMB moment uses
@@ -158,6 +229,21 @@ namespace aspect
       const double outer_radius,
       const double inner_radius,
       const SelfGravitatingDensityMoment moment);
+
+    /**
+     * Fused single-pass transpose of both surface and CMB volume density
+     * moments. Evaluates the real spherical-harmonic basis once per
+     * quadrature point and returns {surface_kernel, cmb_kernel} matching two
+     * separate calls to compute_self_gravitating_density_moment_transpose().
+     */
+    template <int dim>
+    std::pair<Vector<double>, Vector<double>>
+    compute_self_gravitating_density_moment_transposes(
+      const SimulatorAccess<dim> &simulator_access,
+      const SphericalHarmonicCoefficients &surface_seed,
+      const SphericalHarmonicCoefficients &cmb_seed,
+      const double outer_radius,
+      const double inner_radius);
 
     /** Compute the surface dynamic-topography contribution to the geoid. */
     SphericalHarmonicCoefficients

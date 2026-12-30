@@ -24,6 +24,8 @@
 
 #include <deal.II/base/utilities.h>
 
+#include <algorithm>
+#include <iterator>
 #include <set>
 #include <tuple>
 
@@ -145,8 +147,32 @@ namespace aspect
 
 
       template <int dim>
+      void
+      Manager<dim>::begin_instantaneous_evaluation() const
+      {
+        for (const auto &objective : this->get_active_plugins())
+          if (const auto *instantaneous =
+                dynamic_cast<const InstantaneousInterface<dim> *>(objective.get()))
+            instantaneous->begin_evaluation();
+      }
+
+
+
+      template <int dim>
+      void
+      Manager<dim>::end_instantaneous_evaluation() const
+      {
+        for (const auto &objective : this->get_active_plugins())
+          if (const auto *instantaneous =
+                dynamic_cast<const InstantaneousInterface<dim> *>(objective.get()))
+            instantaneous->end_evaluation();
+      }
+
+
+
+      template <int dim>
       std::vector<std::unique_ptr<ObjectiveResult>>
-      Manager<dim>::evaluate_and_assemble_right_hand_sides() const
+      Manager<dim>::evaluate_instantaneous_objectives() const
       {
         const auto &objective_functionals = this->get_active_plugins();
         const auto &objective_names = this->get_active_plugin_names();
@@ -162,10 +188,6 @@ namespace aspect
              objective_index < objective_names.size();
              ++objective_index, ++objective)
           {
-            // Capability dispatch is explicit: only InstantaneousInterface
-            // plugins participate in this workflow. Keep J_k and bar(x)_k
-            // together so the steady workflow solves one physical adjoint per
-            // objective and preserves kernel provenance.
             const auto *instantaneous =
               dynamic_cast<const InstantaneousInterface<dim> *>(objective->get());
             if (instantaneous == nullptr)
@@ -174,15 +196,55 @@ namespace aspect
             auto result = std::make_unique<ObjectiveResult>();
             result->objective_name = objective_names[objective_index];
             result->value = (*objective)->evaluate();
+            objective_results.push_back(std::move(result));
+          }
+
+        return objective_results;
+      }
+
+
+
+      template <int dim>
+      void
+      Manager<dim>::assemble_instantaneous_right_hand_sides(
+        std::vector<std::unique_ptr<ObjectiveResult>> &objective_results) const
+      {
+        const auto &objective_functionals = this->get_active_plugins();
+        const auto &objective_names = this->get_active_plugin_names();
+
+        AssertThrow(objective_functionals.size() == objective_names.size(),
+                    ExcInternalError());
+
+        for (auto &result : objective_results)
+          {
+            const auto name_it = std::find(objective_names.begin(),
+                                           objective_names.end(),
+                                           result->objective_name);
+            AssertThrow(name_it != objective_names.end(), ExcInternalError());
+            const auto objective =
+              std::next(objective_functionals.begin(),
+                        std::distance(objective_names.begin(), name_it));
+            const auto *instantaneous =
+              dynamic_cast<const InstantaneousInterface<dim> *>(objective->get());
+            AssertThrow(instantaneous != nullptr, ExcInternalError());
+
             result->right_hand_side.reinit(
               this->introspection().index_sets.system_partitioning,
               this->get_mpi_communicator());
             result->right_hand_side = 0.0;
-
             instantaneous->assemble_adjoint_right_hand_side(result->right_hand_side);
-            objective_results.push_back(std::move(result));
           }
+      }
 
+
+
+      template <int dim>
+      std::vector<std::unique_ptr<ObjectiveResult>>
+      Manager<dim>::evaluate_and_assemble_right_hand_sides() const
+      {
+        std::vector<std::unique_ptr<ObjectiveResult>> objective_results =
+          evaluate_instantaneous_objectives();
+        assemble_instantaneous_right_hand_sides(objective_results);
         return objective_results;
       }
 

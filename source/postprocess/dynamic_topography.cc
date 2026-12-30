@@ -206,7 +206,7 @@ namespace aspect
       const IndexSet local_elements = mass_matrix.locally_owned_elements();
       for (unsigned int k=0; k<local_elements.n_elements(); ++k)
         {
-          const unsigned int global_index = local_elements.nth_index_in_set(k);
+          const types::global_dof_index global_index = local_elements.nth_index_in_set(k);
           if (mass_matrix[global_index] > 1.e-15)
             distributed_topo_vector[global_index] = rhs_vector[global_index]/mass_matrix[global_index];
         }

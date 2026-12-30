@@ -24,8 +24,12 @@
 #include <aspect/adjoint/operators/stokes_adjoint_solver.h>
 #include <aspect/adjoint/objective/temperature_field_objective.h>
 
+#include <aspect/boundary_velocity/gplates.h>
 #include <aspect/geometry_model/box.h>
+#include <aspect/geometry_model/spherical_shell.h>
+#include <aspect/gravity_model/radial_constant.h>
 #include <aspect/gravity_model/vertical.h>
+#include <aspect/material_model/depth_dependent.h>
 #include <aspect/material_model/simple.h>
 #include <aspect/adjoint/operators/advection_adjoint_calculator.h>
 #include <aspect/adjoint/operators/boundary_conditions.h>
@@ -84,10 +88,14 @@ namespace aspect
         "compositional boundary conditions are not supported in v1.";
 
       AssertThrow(simulator != nullptr, ExcInternalError());
-      AssertThrow(this->get_parameters().nonlinear_solver
-                  == NonlinearSolver::single_Advection_single_Stokes_adjoint_temperature,
+      const auto nonlinear_solver = this->get_parameters().nonlinear_solver;
+      AssertThrow(nonlinear_solver
+                  == NonlinearSolver::single_Advection_single_Stokes_adjoint_temperature
+                  || nonlinear_solver
+                  == NonlinearSolver::single_Advection_iterated_Stokes_adjoint_temperature,
                   ExcMessage("The time-dependent temperature adjoint requires "
-                             "Nonlinear solver scheme = single Advection, single Stokes, adjoint temperature."));
+                             "a specialized adjoint solver scheme: single Advection, single Stokes, "
+                             "adjoint temperature; or single Advection, iterated Stokes, adjoint temperature."));
       AssertThrow(this->introspection().n_chemical_composition_fields()
                   == this->introspection().n_compositional_fields,
                   ExcMessage("The time-dependent temperature adjoint with compositional controls "
@@ -155,11 +163,15 @@ namespace aspect
                              "viscosity remain unsupported."));
       if ((static_cast<int>(model_dependence.viscosity)
            & static_cast<int>(MaterialModel::NonlinearDependence::any_variable)) != 0)
-        AssertThrow(this->get_parameters().material_averaging
-                    == MaterialModel::MaterialAveraging::none,
-                    ExcMessage("The time-dependent temperature adjoint v1 supports eta(T,C) only when "
-                               "Material model/Material averaging = none. The transpose of viscosity "
-                               "averaging/projection is not part of this v1 layer."));
+        {
+          const auto averaging = this->get_parameters().material_averaging;
+          AssertThrow(averaging == MaterialModel::MaterialAveraging::none
+                      || averaging == MaterialModel::MaterialAveraging::harmonic_average_only_viscosity
+                      || averaging == MaterialModel::MaterialAveraging::geometric_average_only_viscosity,
+                      ExcMessage("The time-dependent temperature adjoint supports eta(T,C) only with "
+                                 "Material model/Material averaging = none, harmonic average only viscosity, "
+                                 "or geometric average only viscosity."));
+        }
       AssertThrow((static_cast<int>(model_dependence.thermal_conductivity)
                    & static_cast<int>(MaterialModel::NonlinearDependence::any_variable)) == 0,
                   ExcMessage("The time-dependent temperature adjoint v1 does not yet support thermal-conductivity derivatives."));
@@ -214,6 +226,7 @@ namespace aspect
       simulator->old_time_step = metadata.old_time_step;
       simulator->timestep_number = metadata.step;
       simulator->last_pressure_normalization_adjustment = 0.0;
+      simulator->boundary_velocity_manager.reset_runtime_state_for_new_evaluation();
       simulator->compute_current_constraints();
 
       {
@@ -257,41 +270,49 @@ namespace aspect
 
       for (const unsigned int record : sampled_records)
         {
-          LinearAlgebra::BlockVector recovered;
-          recovered.reinit(this->introspection().index_sets.system_partitioning,
-                           this->introspection().index_sets.system_relevant_partitioning,
-                           this->get_mpi_communicator());
-          recovered = 0.0;
+          LinearAlgebra::BlockVector owned_loaded;
+          owned_loaded.reinit(this->introspection().index_sets.system_partitioning,
+                              this->get_mpi_communicator());
+          owned_loaded = 0.0;
           {
             TimerOutput::Scope read_timer(this->get_computing_timer(),
                                           "Adjoint trajectory read");
             trajectory_manager.archive().load(record,
-                                              recovered,
+                                              owned_loaded,
                                               this->introspection().block_indices.temperature,
                                               this->introspection().block_indices.compositional_fields,
                                               velocity_block,
                                               pressure_block);
           }
-          const LinearAlgebra::BlockVector forward_stokes_state(recovered);
+          LinearAlgebra::BlockVector recovered;
+          recovered.reinit(this->introspection().index_sets.system_partitioning,
+                           this->introspection().index_sets.system_relevant_partitioning,
+                           this->get_mpi_communicator());
+          recovered = owned_loaded;
           recovered.block(velocity_block) = 0.0;
           recovered.block(pressure_block) = 0.0;
           recover_stokes_state(record, recovered);
 
-          LinearAlgebra::Vector velocity_difference(recovered.block(velocity_block));
+          LinearAlgebra::BlockVector recovered_owned;
+          recovered_owned.reinit(this->introspection().index_sets.system_partitioning,
+                                 this->get_mpi_communicator());
+          recovered_owned = recovered;
+
+          LinearAlgebra::Vector velocity_difference(recovered_owned.block(velocity_block));
           velocity_difference.add(-1.0,
-                                  forward_stokes_state.block(velocity_block));
+                                  owned_loaded.block(velocity_block));
           const double velocity_error = velocity_difference.l2_norm()
-                                        / std::max(forward_stokes_state.block(velocity_block).l2_norm(),
+                                        / std::max(owned_loaded.block(velocity_block).l2_norm(),
                                                    1e-50);
 
-          LinearAlgebra::Vector pressure_difference(recovered.block(pressure_block));
+          LinearAlgebra::Vector pressure_difference(recovered_owned.block(pressure_block));
           pressure_difference.add(-1.0,
-                                  forward_stokes_state.block(pressure_block));
+                                  owned_loaded.block(pressure_block));
           // A pressure nullspace may leave a constant offset even though the
           // recovered Stokes solution is physically equivalent.
           pressure_difference.add(-pressure_difference.mean_value());
           const double pressure_error = pressure_difference.l2_norm()
-                                        / std::max(forward_stokes_state.block(pressure_block).l2_norm(),
+                                        / std::max(owned_loaded.block(pressure_block).l2_norm(),
                                                    1e-50);
 
           this->get_pcout() << "   Adjoint trajectory Stokes recovery, record "
@@ -323,18 +344,24 @@ namespace aspect
                   ExcMessage("Phase-A trajectory replay does not support particles or volume-of-fluid state."));
       AssertThrow(!this->get_parameters().run_postprocessors_on_nonlinear_iterations,
                   ExcMessage("Phase-A trajectory replay does not support postprocessors on nonlinear iterations."));
-      AssertThrow(Plugins::plugin_type_matches<const GeometryModel::Box<dim>>(
-                    this->get_geometry_model())
-                  && Plugins::plugin_type_matches<const MaterialModel::Simple<dim>>(
-                    this->get_material_model())
-                  && Plugins::plugin_type_matches<const GravityModel::Vertical<dim>>(
-                    this->get_gravity_model()),
-                  ExcMessage("Phase-A trajectory replay is explicitly limited to the "
-                             "stateless Box/Simple/Vertical benchmark capability set. "
+      const bool supported_geometry =
+        Plugins::plugin_type_matches<const GeometryModel::Box<dim>>(this->get_geometry_model())
+        || Plugins::plugin_type_matches<const GeometryModel::SphericalShell<dim>>(this->get_geometry_model());
+      const bool supported_material =
+        Plugins::plugin_type_matches<const MaterialModel::Simple<dim>>(this->get_material_model())
+        || Plugins::plugin_type_matches<const MaterialModel::DepthDependent<dim>>(this->get_material_model());
+      const bool supported_gravity =
+        Plugins::plugin_type_matches<const GravityModel::Vertical<dim>>(this->get_gravity_model())
+        || Plugins::plugin_type_matches<const GravityModel::RadialConstant<dim>>(this->get_gravity_model());
+      AssertThrow(supported_geometry && supported_material && supported_gravity,
+                  ExcMessage("Trajectory replay is currently audited for Box/SphericalShell geometry, "
+                             "Simple/DepthDependent material, and Vertical/RadialConstant gravity models. "
                              "Other plugin combinations require a dedicated replay audit."));
-      AssertThrow(this->get_boundary_velocity_manager().get_active_plugin_names().empty(),
-                  ExcMessage("Phase-A trajectory replay does not yet support prescribed "
-                             "velocity plugins, including time-dependent functions."));
+      for (const auto &plugin : this->get_boundary_velocity_manager().get_active_plugins())
+        AssertThrow(Plugins::plugin_type_matches<const BoundaryVelocity::GPlates<dim>>(*plugin),
+                    ExcMessage("Trajectory replay currently supports only empty prescribed velocity "
+                               "plugins or BoundaryVelocity::GPlates (which implements deterministic "
+                               "time-cursor reset via reset_runtime_state_for_new_evaluation())."));
     }
 
 
@@ -416,7 +443,10 @@ namespace aspect
           simulator->time_step = initial_metadata.time_step;
           simulator->old_time_step = initial_metadata.old_time_step;
           simulator->timestep_number = initial_metadata.step;
-          simulator->last_pressure_normalization_adjustment = 0.0;
+          if (trajectory_manager.archive().mode() == TrajectoryStorageMode::stokes_cached)
+            simulator->last_pressure_normalization_adjustment =
+              initial_metadata.pressure_normalization_adjustment;
+          simulator->boundary_velocity_manager.reset_runtime_state_for_new_evaluation();
           this->get_pcout() << "ASPECT_ADJOINT_REPLAY initial_state_loaded" << std::endl;
 
           for (unsigned int record = 0; record + 1 < trajectory_manager.archive().size(); ++record)
@@ -739,6 +769,8 @@ namespace aspect
     {
       AssertThrow(trajectory_manager.configuration().anchor_spacing > 1 && trajectory_manager.has_archive(),
                   ExcInternalError());
+      TimerOutput::Scope replay_timer(this->get_computing_timer(),
+                                      "Adjoint trajectory sparse replay");
       // Materialize one interval [anchor,end] on demand. The cached window also
       // includes anchor-1 and anchor-2, because the first replayed accepted
       // step and a BDF2 reverse operator both require this preceding history.
@@ -804,7 +836,10 @@ namespace aspect
       simulator->time_step = anchor_metadata.time_step;
       simulator->old_time_step = anchor_metadata.old_time_step;
       simulator->timestep_number = anchor_metadata.step;
-      simulator->last_pressure_normalization_adjustment = 0.0;
+      if (trajectory_manager.archive().mode() == TrajectoryStorageMode::stokes_cached)
+        simulator->last_pressure_normalization_adjustment =
+          anchor_metadata.pressure_normalization_adjustment;
+      simulator->boundary_velocity_manager.reset_runtime_state_for_new_evaluation();
       simulator->rebuild_stokes_matrix = true;
       simulator->rebuild_stokes_preconditioner = true;
       ++trajectory_manager.sparse_anchor_load_count;
@@ -974,6 +1009,30 @@ namespace aspect
                                      metadata.time_step,
                                      metadata.old_time_step,
                                      metadata.step);
+
+      // Reconstruct precisely the linearization field used by
+      // Simulator::initialize_current_linearization_point().  At BDF2 steps
+      // the forward advection assembly does not read q_(n-1) directly: it
+      // reads q*=(1+dt/dt_old)q_(n-1)-(dt/dt_old)q_(n-2).  Replaying only the
+      // old state changes temperature-dependent material prefactors and the
+      // frozen velocity in the advection operator, which makes the reverse
+      // sweep drift as accepted steps accumulate.
+      if (metadata.step > 1)
+        {
+          AssertThrow(metadata.old_time_step > 0.0,
+                      ExcMessage("A BDF2 trajectory record has a non-positive previous time step."));
+          snapshot.owned_advection_linearization_point =
+            std::make_shared<LinearAlgebra::BlockVector>(simulator->system_rhs);
+          LinearAlgebra::BlockVector distributed_old_old_solution(simulator->system_rhs);
+          *snapshot.owned_advection_linearization_point = old_solution;
+          distributed_old_old_solution = old_old_solution;
+          snapshot.owned_advection_linearization_point->sadd(
+            1.0 + metadata.time_step / metadata.old_time_step,
+            -metadata.time_step / metadata.old_time_step,
+            distributed_old_old_solution);
+          snapshot.advection_linearization_point.rebind(
+            *snapshot.owned_advection_linearization_point);
+        }
       if (trajectory_manager.configuration().anchor_spacing > 1 && record > 1
           && record % trajectory_manager.configuration().anchor_spacing == 1)
         this->get_pcout() << "ASPECT_ADJOINT_SPARSE_BOUNDARY snapshot=" << record
@@ -983,7 +1042,8 @@ namespace aspect
         "after replay records for forward snapshot " + Utilities::int_to_string(record),
         &snapshot.solution.get());
 
-      // The advection operator was assembled from the prior physical state.
+      // The advection operator was assembled from the BDF startup or
+      // extrapolated prior state reconstructed above.
       // For the supported Picard Stokes model the Stokes material point is
       // determined by the current T,C state, so no separately archived
       // linearization vector is required.
@@ -999,7 +1059,8 @@ namespace aspect
       simulator->time_step = snapshot.time_step;
       simulator->old_time_step = snapshot.old_time_step;
       simulator->timestep_number = snapshot.timestep_number;
-      simulator->last_pressure_normalization_adjustment = 0.0;
+      simulator->last_pressure_normalization_adjustment =
+        metadata.pressure_normalization_adjustment;
       report_mpi_adjoint_memory_checkpoint(
         "before compute_current_constraints for replay record "
         + Utilities::int_to_string(record),

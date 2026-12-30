@@ -217,6 +217,7 @@ namespace aspect
                                                "single Advection, single Stokes|"
                                                "single Advection, single Stokes, adjoint temperature|"
                                                "single Advection, iterated Stokes|"
+                                               "single Advection, iterated Stokes, adjoint temperature|"
                                                "single Advection, iterated defect correction Stokes|"
                                                "single Advection, iterated Newton Stokes|"
                                                "iterated Advection, no Stokes|"
@@ -258,6 +259,11 @@ namespace aspect
                        "The `single Advection, iterated Stokes' scheme solves the temperature and composition "
                        "equation once at the beginning of each time step and then iterates out the solution of "
                        "the Stokes equation.\n"
+                       "The `single Advection, iterated Stokes, adjoint temperature' scheme runs this "
+                       "single-advection, Picard-iterated-Stokes forward transient, records accepted "
+                       "timesteps, and then executes the time-dependent temperature adjoint reverse sweep. "
+                       "The adjoint currently supports only material models whose viscosity is independent "
+                       "of pressure and strain rate.\n"
                        "The `single Advection, iterated defect correction Stokes' scheme solves "
                        "the temperature and composition equations once at the beginning of each time step and "
                        "then iterates out the solution of the Stokes equation, using defect correction Picard "
@@ -1183,6 +1189,24 @@ namespace aspect
                            "oscillations may develop. The parameter should contain a list of "
                            "compositional field names.");
 
+        prm.declare_entry ("Disable temperature boundary entropy viscosity", "true",
+                           Patterns::Bool (),
+                           "Whether to disable entropy viscosity stabilization for the temperature "
+                           "field in cells adjacent to conduction-dominated or tangential-velocity "
+                           "Dirichlet boundaries. The default (true) preserves standard ASPECT "
+                           "behavior; setting this to false retains entropy-viscosity stabilization "
+                           "in boundary cells, preventing high-Peclet Gibbs oscillations on coarse "
+                           "global meshes with fast prescribed surface plate velocities.");
+
+        prm.declare_entry ("Use first order boundary artificial viscosity", "false",
+                           Patterns::Bool (),
+                           "Whether to stabilize temperature boundary cells using the smooth "
+                           "first-order maximum artificial viscosity (beta * h * rho * c_p * |u|) "
+                           "instead of either zero diffusion or the residual-based entropy "
+                           "viscosity. Prevents high-Peclet boundary oscillations on coarse global "
+                           "meshes while avoiding non-smooth max_q(|R_q(T)|) boundary derivatives "
+                           "during adjoint optimization.");
+
         prm.declare_entry ("Use artificial viscosity smoothing", "false",
                            Patterns::Bool (),
                            "If set to false, the artificial viscosity of a cell is computed and "
@@ -1644,6 +1668,8 @@ namespace aspect
         nonlinear_solver = NonlinearSolver::single_Advection_single_Stokes_adjoint_temperature;
       else if (solver_scheme == "single Advection, iterated Stokes")
         nonlinear_solver = NonlinearSolver::single_Advection_iterated_Stokes;
+      else if (solver_scheme == "single Advection, iterated Stokes, adjoint temperature")
+        nonlinear_solver = NonlinearSolver::single_Advection_iterated_Stokes_adjoint_temperature;
       else if (solver_scheme == "single Advection, iterated defect correction Stokes")
         nonlinear_solver = NonlinearSolver::single_Advection_iterated_defect_correction_Stokes;
       else if (solver_scheme == "single Advection, iterated Newton Stokes")
@@ -2061,6 +2087,10 @@ namespace aspect
                                                                                       "Global composition minimum");
         compositional_fields_with_disabled_boundary_entropy_viscosity =
           Utilities::split_string_list(prm.get("List of compositional fields with disabled boundary entropy viscosity"));
+        disable_temperature_boundary_entropy_viscosity =
+          prm.get_bool("Disable temperature boundary entropy viscosity");
+        use_first_order_boundary_entropy_viscosity =
+          prm.get_bool("Use first order boundary artificial viscosity");
 
       }
       prm.leave_subsection ();

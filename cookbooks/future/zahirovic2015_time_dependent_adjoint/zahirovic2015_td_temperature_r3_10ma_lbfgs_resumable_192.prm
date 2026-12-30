@@ -1,0 +1,15 @@
+# Eight-iteration, one-hour optimizer segment.  The state directory contains
+# only controls accepted by Lin-More; it is safe to resume after a killed or
+# walltime-limited segment without reusing a rejected trial trajectory.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_bounds_192.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-resumable-192-test/output
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 8
+    set Trust-region diagnostics verbosity = 2
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-resumable-192-test/output/optimization_state
+    set Resume optimization state = false
+  end
+end

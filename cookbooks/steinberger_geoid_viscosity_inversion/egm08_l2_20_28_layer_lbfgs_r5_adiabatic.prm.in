@@ -1,0 +1,97 @@
+# EGM08 inversion with 28 radial reference-viscosity controls. The original
+# five physically motivated intervals (0--100, 100--400, 400--520, 520--660,
+# and 660--2890 km) are retained; only their interiors are subdivided.
+#
+# The initial q values reproduce the final l=2..20 five-layer inversion, so
+# this is a nested parameterization rather than a new arbitrary starting model.
+include /scratch/usr/bbkhangq/runs/aspect-radial-viscosity-inversion/egm08-l2-20-refinement5-timing/original.prm
+
+set Additional shared libraries = @PLUGIN@
+set Output directory = @RUN_DIRECTORY@/output
+
+subsection Initial composition model
+  subsection Ascii data model
+    set Data directory = /home/bbkhangq/softwares/aspect_radial_viscosity_inversion/cookbooks/radial_viscosity_inversion/input_data/
+  end
+end
+
+subsection Material model
+  set Material averaging = harmonic average
+  subsection Tomography radial viscosity
+    # 27 boundaries define 28 intervals. The 100, 400, 520, and 660 km
+    # interfaces remain explicit; lower-mantle intervals are about 100 km.
+    set Layer boundary depths = 100e3, 200e3, 300e3, 400e3, 520e3, 660e3, 760e3, 860e3, 960e3, 1060e3, 1160e3, 1260e3, 1360e3, 1460e3, 1560e3, 1660e3, 1760e3, 1860e3, 1960e3, 2060e3, 2160e3, 2260e3, 2360e3, 2460e3, 2560e3, 2660e3, 2760e3
+    set Layer log10 reference viscosities = 21.1832228126, 20.7988739013, 20.7988739013, 20.7988739013, 20.7087678615, 20.3119413752, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105
+    set Use tomographic viscosity anomalies = true
+    set Maximum tomographic viscosity contrast = 1e2
+    set Minimum viscosity = 1e17
+    set Maximum viscosity = 1e24
+    set Clamp scaling profiles at endpoints = true
+  end
+end
+
+subsection Mesh refinement
+  set Initial adaptive refinement = 0
+  set Initial global refinement = 5
+end
+
+# T_ad = 1613 exp(alpha*g*depth/Cp) below the 100 km thermal boundary layer;
+# a 200 km basal layer connects this reference state to 3500 K at the CMB.
+subsection Adiabatic conditions model
+  set Model name = function
+  subsection Function
+    set Variable names = depth
+    set Function expression = if(depth < 100e3, 285 + depth / 100e3 * (1613 * exp(2.4e-7 * 100e3) - 285), if(depth > 2690e3, 1613 * exp(2.4e-7 * 2690e3) + (depth - 2690e3) / 200e3 * (3500 - 1613 * exp(2.4e-7 * 2690e3)), 1613 * exp(2.4e-7 * depth))); 3300 * 10 * depth; 3300
+  end
+end
+
+subsection Boundary temperature model
+  set List of model names = spherical constant
+  set Fixed temperature boundary indicators = inner, outer
+  subsection Spherical constant
+    set Inner temperature = 3500
+    set Outer temperature = 285
+  end
+end
+
+subsection Material model
+  subsection Tomography radial viscosity
+    set Use adiabatic reference temperature = true
+  end
+end
+
+subsection Adjoint
+  set Solve mode = layered viscosity optimize
+  subsection Self-gravitating geoid
+    set Minimum spherical harmonic degree = 2
+    set Maximum spherical harmonic degree = 20
+    set Observed surface geoid cosine coefficients = @OBSERVED_COSINE@
+    set Observed surface geoid sine coefficients = @OBSERVED_SINE@
+    set Field normalization scales = 1, 1, @DENSITY_NORMALIZATION@, 1
+    set Field weights = 0, 0, 1, 0
+    set Output forward coefficient components = true
+  end
+
+  subsection Layered viscosity optimization
+    set Optimization algorithm = L-BFGS
+    set L-BFGS history size = 8
+    set Maximum iterations = 8
+    set Initial step length = 0.25
+    set Backtracking factor = 0.5
+    set Armijo constant = 1e-4
+    set Maximum backtracking steps = 6
+    set Lower log10 viscosity bound = 17
+    set Upper log10 viscosity bound = 24
+    # Zero weights preserve the original five-layer discontinuities. The 23
+    # nonzero entries regularize only within their original physical layer.
+    set Adjacent-layer smoothness weights = 0, 25, 25, 0, 0, 0, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25, 25
+    set Prior viscosity weight = 5
+    set Prior log10 viscosities = 21.1832228126, 20.7988739013, 20.7988739013, 20.7988739013, 20.7087678615, 20.3119413752, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105, 21.9971797105
+    set Optimization state file = @STATE_FILE@
+    set Resume optimization state = false
+  end
+end
+
+subsection Postprocess
+  set List of postprocessors = dynamic topography, boundary densities, adjoint kernels
+end

@@ -300,29 +300,37 @@ namespace aspect
     ROLReducedL2Vector::ROLReducedL2Vector(
       const dealii::IndexSet &locally_owned_elements,
       const MPI_Comm communicator,
-      const std::shared_ptr<const LinearAlgebra::SparseMatrix> &mass_matrix)
+      const std::shared_ptr<const LinearAlgebra::SparseMatrix> &mass_matrix,
+      const double metric_scale)
       : ROLDistributedVector(locally_owned_elements, communicator)
       , metric_mass_matrix(mass_matrix)
+      , metric_scale_factor(metric_scale)
     {
       AssertThrow(metric_mass_matrix != nullptr,
                   ExcMessage("ROLReducedL2Vector requires a mass-metric matrix."));
       AssertThrow(metric_mass_matrix->m() == get_vector().size()
                   && metric_mass_matrix->n() == get_vector().size(),
                   ExcMessage("The ROL L2 metric has an incompatible global size."));
+      AssertThrow(metric_scale_factor > 0.0,
+                  ExcMessage("The ROL L2 metric scale must be positive."));
     }
 
 
     ROLReducedL2Vector::ROLReducedL2Vector(
       const LinearAlgebra::Vector &input_vector,
-      const std::shared_ptr<const LinearAlgebra::SparseMatrix> &mass_matrix)
+      const std::shared_ptr<const LinearAlgebra::SparseMatrix> &mass_matrix,
+      const double metric_scale)
       : ROLDistributedVector(input_vector)
       , metric_mass_matrix(mass_matrix)
+      , metric_scale_factor(metric_scale)
     {
       AssertThrow(metric_mass_matrix != nullptr,
                   ExcMessage("ROLReducedL2Vector requires a mass-metric matrix."));
       AssertThrow(metric_mass_matrix->m() == get_vector().size()
                   && metric_mass_matrix->n() == get_vector().size(),
                   ExcMessage("The ROL L2 metric has an incompatible global size."));
+      AssertThrow(metric_scale_factor > 0.0,
+                  ExcMessage("The ROL L2 metric scale must be positive."));
     }
 
 
@@ -340,7 +348,7 @@ namespace aspect
       // where M_c=P^T M_T P is assembled by InitialTemperatureControl.
       LinearAlgebra::Vector mass_times_other(other->get_vector());
       metric_mass_matrix->vmult(mass_times_other, other->get_vector());
-      return get_vector() * mass_times_other;
+      return metric_scale_factor * (get_vector() * mass_times_other);
     }
 
 
@@ -349,7 +357,8 @@ namespace aspect
     {
       return ROL::makePtr<ROLReducedL2Vector>(get_vector().locally_owned_elements(),
                                               get_vector().get_mpi_communicator(),
-                                              metric_mass_matrix);
+                                              metric_mass_matrix,
+                                              metric_scale_factor);
     }
 
 
@@ -360,10 +369,19 @@ namespace aspect
     }
 
 
+
+    double
+    ROLReducedL2Vector::metric_scale() const
+    {
+      return metric_scale_factor;
+    }
+
+
     void
     ROLReducedL2Vector::assert_metric_compatible(const ROLReducedL2Vector &other) const
     {
-      AssertThrow(has_same_layout(other) && metric_mass_matrix == other.metric_mass_matrix,
+      AssertThrow(has_same_layout(other) && metric_mass_matrix == other.metric_mass_matrix
+                  && metric_scale_factor == other.metric_scale_factor,
                   ExcMessage("L2 ROL vector operands must share layout and mass metric."));
     }
 

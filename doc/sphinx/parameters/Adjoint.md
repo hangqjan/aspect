@@ -633,6 +633,24 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 **Documentation:**
 ::::
 
+::::{dropdown} __Parameter:__ {ref}`Physical temperature lower bound<parameters:Adjoint/Optimization/Physical_20temperature_20lower_20bound>`
+:name: parameters:Adjoint/Optimization/Physical_20temperature_20lower_20bound
+**Default value:** 0
+
+**Pattern:** [Double -MAX_DOUBLE...MAX_DOUBLE (inclusive)]
+
+**Documentation:** Lower physical-temperature bound used when `Use physical temperature bounds` is enabled. Units are those of the temperature field.
+::::
+
+::::{dropdown} __Parameter:__ {ref}`Physical temperature upper bound<parameters:Adjoint/Optimization/Physical_20temperature_20upper_20bound>`
+:name: parameters:Adjoint/Optimization/Physical_20temperature_20upper_20bound
+**Default value:** 1
+
+**Pattern:** [Double -MAX_DOUBLE...MAX_DOUBLE (inclusive)]
+
+**Documentation:** Upper physical-temperature bound used when `Use physical temperature bounds` is enabled. Units are those of the temperature field.
+::::
+
 ::::{dropdown} __Parameter:__ {ref}`Step tolerance<parameters:Adjoint/Optimization/Step_20tolerance>`
 :name: parameters:Adjoint/Optimization/Step_20tolerance
 **Default value:** 1e-12
@@ -657,7 +675,7 @@ A typical example would be to set this runtime parameter to &lsquo;pi=3.14159265
 
 **Pattern:** [Bool]
 
-**Documentation:** Use the per-control bounds induced by 0 <= T_fixed + Pm <= 1 instead of uniform increment bounds.
+**Documentation:** Use the per-control bounds induced by the configured physical-temperature interval instead of uniform increment bounds.
 ::::
 
 (parameters:Adjoint/Self_2dgravitating_20geoid)=

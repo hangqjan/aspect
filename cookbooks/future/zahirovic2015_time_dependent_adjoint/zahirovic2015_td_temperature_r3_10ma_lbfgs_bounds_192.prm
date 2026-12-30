@@ -1,0 +1,38 @@
+# Fixed-r=3, 10 Ma initial-temperature L-BFGS qualification.
+# It reuses the established thermal-only model and physical temperature bounds,
+# but traverses the dedicated 10 Ma inverted GPlates velocity sequence.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_capacity.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-bounds-192-test/output
+set Resume computation = false
+set End time = 10e6
+
+subsection Checkpointing
+  set Time between checkpoint = 1200
+  set Number of checkpoints to keep = 3
+end
+
+subsection Termination criteria
+  set Termination criteria = end time
+end
+
+subsection Adjoint
+  set Solve mode = optimize
+
+  subsection Optimization
+    set Maximum iterations = 1
+    set Initial trust-region radius = 3e11
+    set L-BFGS history size = 3
+    set Use physical temperature bounds = true
+    set Physical temperature lower bound = 273.15
+    set Physical temperature upper bound = 2273.15
+  end
+
+  subsection Time dependent
+    set Trajectory records per segment = 4
+  end
+end
+
+subsection Postprocess
+  set List of postprocessors = basic statistics
+end

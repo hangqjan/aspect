@@ -1,0 +1,25 @@
+# Two accepted steps are the minimal integration test for the native scalar
+# L-BFGS path: iteration 0 creates the first (s,y) pair and iteration 1 must
+# consume it to form an L-BFGS, rather than steepest-descent, direction.
+include $ASPECT_SOURCE_DIR/cookbooks/steinberger_geoid_viscosity_inversion/five_layer_gradient_smoke.prm
+
+set Output directory = @RUN_DIRECTORY@/output
+
+subsection Mesh refinement
+  set Initial global refinement = 2
+end
+
+subsection Adjoint
+  set Solve mode = layered viscosity optimize
+  subsection Layered viscosity optimization
+    set Optimization algorithm = L-BFGS
+    set L-BFGS history size = 3
+    set Maximum iterations = 2
+    set Initial step length = 0.01
+    set Backtracking factor = 0.5
+    set Armijo constant = 1e-4
+    set Maximum backtracking steps = 4
+    set Lower log10 viscosity bound = 18
+    set Upper log10 viscosity bound = 24
+  end
+end

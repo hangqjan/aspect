@@ -138,6 +138,10 @@ namespace aspect::Adjoint::Objective
           pending.emplace(reverse(nullptr));
         for (const auto &entry : pending->direct.contributions())
           kernels.add_contribution({name,entry.first.physics_term_name,entry.first.property},entry.second);
+        for (const auto &entry : pending->direct.viscosity_control_gradients())
+          kernels.add_viscosity_control_gradient(name,entry.first.second,entry.second);
+        for (const auto &entry : pending->direct.density_control_covectors())
+          kernels.add_density_control_covector(name,entry.second);
         pending.reset();
       }
 

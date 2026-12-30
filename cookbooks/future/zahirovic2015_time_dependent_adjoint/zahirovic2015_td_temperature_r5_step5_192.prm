@@ -1,0 +1,10 @@
+# Five-step r=5 validation after the passing two-step capacity qualification.
+# This exercises BDF2 history rotation and the normal shared trajectory
+# segment append path at 104.6 million DoFs.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r5_capacity.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r5-step5-cached-steinberger-boundaries-192/output
+
+subsection Termination criteria
+  set End step = 5
+end

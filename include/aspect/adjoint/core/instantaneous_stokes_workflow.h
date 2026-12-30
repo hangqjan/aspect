@@ -85,7 +85,8 @@ namespace aspect
         run(std::vector<std::unique_ptr<ObjectiveResult>> &objective_results,
             std::vector<std::unique_ptr<AdjointState>> &adjoint_states,
             KernelRepository<dim> &kernels,
-            std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> *native_results=nullptr);
+            std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> *native_results=nullptr,
+            const bool forward_only = false);
 
       private:
         void run_native(std::vector<std::unique_ptr<ObjectiveResult>> &,

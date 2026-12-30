@@ -10,6 +10,7 @@
 */
 
 #include <aspect/adjoint/core/instantaneous_stokes_workflow.h>
+#include <aspect/adjoint/core/manager.h>
 #include <aspect/adjoint/operators/stokes_adjoint_solver.h>
 #include <aspect/adjoint/operators/pressure_normalization.h>
 #include <aspect/postprocess/dynamic_topography.h>
@@ -28,6 +29,7 @@
 #include <deal.II/base/table_handler.h>
 
 #include <algorithm>
+#include <iomanip>
 #include <iterator>
 
 namespace aspect
@@ -306,7 +308,8 @@ namespace aspect
       std::vector<std::unique_ptr<ObjectiveResult>> &objective_results,
       std::vector<std::unique_ptr<AdjointState>> &adjoint_states,
       KernelRepository<dim> &kernels,
-      std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> *native_results)
+      std::map<std::string,std::shared_ptr<PreparedConservativeAdjointResult>> *native_results,
+      const bool forward_only)
     {
       validate_setup();
       if(serial_native)
@@ -340,7 +343,11 @@ namespace aspect
           primal_tolerance=accepted.tolerance();
           primal_estimate=accepted.last_value();
         });
-      simulator.assemble_and_solve_stokes();
+      {
+        TimerOutput::Scope timer(this->get_computing_timer(),
+                                 "Adjoint instantaneous: forward Stokes state");
+        simulator.assemble_and_solve_stokes();
+      }
       primal_observer.disconnect();
       if (conservative)
         {
@@ -361,94 +368,165 @@ namespace aspect
           AssertThrow(primal_success && std::isfinite(actual) && actual<=1.05*primal_tolerance,
                       ExcMessage("Conservative M3a rejected the post-normalization forward state: true residual exceeds its actual requested tolerance."));
         }
-      prepare_required_forward_postprocessors();
-      objective_results = objective_manager.evaluate_and_assemble_right_hand_sides();
-      AssertThrow(!objective_results.empty(),
-                  ExcMessage("No instantaneous adjoint objective is active."));
-
-      adjoint_states.clear();
-      const auto &objectives = objective_manager.get_active_plugins();
-      const auto &objective_names = objective_manager.get_active_plugin_names();
-      AssertThrow(objectives.size() == objective_names.size(), ExcInternalError());
-      StokesAdjointSolver<dim> stokes_solver(simulator);
-
-      for (const auto &objective_result : objective_results)
+      {
+        TimerOutput::Scope timer(this->get_computing_timer(),
+                                 "Adjoint instantaneous: required forward postprocessors");
+        prepare_required_forward_postprocessors();
+      }
+      objective_manager.begin_instantaneous_evaluation();
+      try
         {
-          // Match the result to the capability-bearing plugin by its stable
-          // registered name. Each objective owns a distinct RHS and adjoint
-          // state so kernels remain attributable when several functionals are
-          // active in one run.
-          const auto name = std::find(objective_names.begin(),
-                                      objective_names.end(),
-                                      objective_result->objective_name);
-          AssertThrow(name != objective_names.end(), ExcInternalError());
-          // Why not using indice?
-          const auto objective = std::next(objectives.begin(),
-                                           std::distance(objective_names.begin(), name));
-          const auto *instantaneous =
-            dynamic_cast<const Objective::InstantaneousInterface<dim> *>(
-              objective->get());
-          AssertThrow(instantaneous != nullptr, ExcInternalError());
+          {
+            TimerOutput::Scope timer(this->get_computing_timer(),
+                                     "Adjoint instantaneous: forward objective");
+            objective_results = objective_manager.evaluate_instantaneous_objectives();
+          }
+          AssertThrow(!objective_results.empty(),
+                      ExcMessage("No instantaneous adjoint objective is active."));
+          for (const auto &objective_result : objective_results)
+            this->get_pcout() << "ASPECT_INSTANTANEOUS_OBJECTIVE name="
+                              << objective_result->objective_name
+                              << " value=" << std::setprecision(17)
+                              << objective_result->value << std::endl;
 
-          auto adjoint_state = std::make_unique<AdjointState>();
-          adjoint_state->objective_name = objective_result->objective_name;
-          if (instantaneous->requires_physical_stokes_adjoint())
+          simulator.get_adjoint_manager().report_benchmark_memory("post_forward");
+
+          adjoint_states.clear();
+          if (forward_only)
             {
-              if (conservative)
+              kernels = KernelRepository<dim>();
+              objective_manager.end_instantaneous_evaluation();
+              return;
+            }
+
+          {
+            TimerOutput::Scope timer(this->get_computing_timer(),
+                                     "Adjoint instantaneous: objective derivative RHS");
+            objective_manager.assemble_instantaneous_right_hand_sides(objective_results);
+          }
+          const auto &objectives = objective_manager.get_active_plugins();
+          const auto &objective_names = objective_manager.get_active_plugin_names();
+          AssertThrow(objectives.size() == objective_names.size(), ExcInternalError());
+          StokesAdjointSolver<dim> stokes_solver(simulator);
+
+          for (const auto &objective_result : objective_results)
+            {
+              // Match the result to the capability-bearing plugin by its stable
+              // registered name. Each objective owns a distinct RHS and adjoint
+              // state so kernels remain attributable when several functionals are
+              // active in one run.
+              const auto name = std::find(objective_names.begin(),
+                                          objective_names.end(),
+                                          objective_result->objective_name);
+              AssertThrow(name != objective_names.end(), ExcInternalError());
+              const auto objective = std::next(objectives.begin(),
+                                               std::distance(objective_names.begin(), name));
+              const auto *instantaneous =
+                dynamic_cast<const Objective::InstantaneousInterface<dim> *>(
+                  objective->get());
+              AssertThrow(instantaneous != nullptr, ExcInternalError());
+
+              auto adjoint_state = std::make_unique<AdjointState>();
+              adjoint_state->objective_name = objective_result->objective_name;
+              if (instantaneous->requires_physical_stokes_adjoint())
                 {
-                  const auto report=stokes_solver.solve_conservative_transpose(objective_result->right_hand_side,
-                                                                               stokes_solver.pressure_mean_functional(),adjoint_state->solution,1e-12);
-                  if(objective_result->objective_name=="conservative CBF misfit")
-                    AssertThrow(std::abs(report.gauge_multiplier)<1e-10*std::max(1.0,objective_result->right_hand_side.l2_norm()),
-                                ExcMessage("Conservative CBF gauged transpose failed constant-pressure seed compatibility."));
-                  this->get_pcout()<<"Conservative M3a transpose certificate: estimated="<<report.estimated_residual<<" true="<<report.true_residual
-                                   <<" tolerance="<<report.requested_tolerance<<" multiplier="<<report.gauge_multiplier<<std::endl;
+                  TimerOutput::Scope timer(this->get_computing_timer(),
+                                           "Adjoint instantaneous: physical Stokes adjoint");
+                  if (conservative)
+                    {
+                      const auto report=stokes_solver.solve_conservative_transpose(objective_result->right_hand_side,
+                                                                                   stokes_solver.pressure_mean_functional(),adjoint_state->solution,1e-12);
+                      if(objective_result->objective_name=="conservative CBF misfit")
+                        AssertThrow(std::abs(report.gauge_multiplier)<1e-10*std::max(1.0,objective_result->right_hand_side.l2_norm()),
+                                    ExcMessage("Conservative CBF gauged transpose failed constant-pressure seed compatibility."));
+                      this->get_pcout()<<"Conservative M3a transpose certificate: estimated="<<report.estimated_residual<<" true="<<report.true_residual
+                                       <<" tolerance="<<report.requested_tolerance<<" multiplier="<<report.gauge_multiplier<<std::endl;
+                    }
+                  else
+                    stokes_solver.solve(objective_result->right_hand_side, adjoint_state->solution);
                 }
               else
-                stokes_solver.solve(objective_result->right_hand_side, adjoint_state->solution);
+                {
+                  // A purely explicit functional still participates in the same
+                  // result/kernel pipeline. Its implicit-state derivative is
+                  // exactly zero, represented by a correctly partitioned vector;
+                  // direct kernels are added after the loop.
+                  adjoint_state->solution.reinit(
+                    this->introspection().index_sets.system_partitioning,
+                    this->get_mpi_communicator());
+                  adjoint_state->solution = 0.0;
+                }
+              if (const auto *cbf=dynamic_cast<const ConservativeCBFMisfit<dim>*>(objective->get()))
+                cbf->finalize_controls(adjoint_state->solution);
+              adjoint_states.push_back(std::move(adjoint_state));
             }
-          else
-            {
-              // A purely explicit functional still participates in the same
-              // result/kernel pipeline. Its implicit-state derivative is
-              // exactly zero, represented by a correctly partitioned vector;
-              // direct kernels are added after the loop.
-              adjoint_state->solution.reinit(
-                this->introspection().index_sets.system_partitioning,
-                this->get_mpi_communicator());
-              adjoint_state->solution = 0.0;
-            }
-          if (const auto *cbf=dynamic_cast<const ConservativeCBFMisfit<dim>*>(objective->get()))
-            cbf->finalize_controls(adjoint_state->solution);
-          adjoint_states.push_back(std::move(adjoint_state));
-        }
 
-      KernelCalculator<dim> kernel_calculator(simulator);
-      // KernelCalculator contracts the physical adjoint with derivatives of
-      // the Stokes residual. Objective-specific explicit paths (for example
-      // density in a harmonic observation or CBF denominator) are additive
-      // and are appended by the objective manager afterward.
-      if (conservative && objective_names.size()==1 && objective_names.front()=="conservative CBF misfit")
-        {
-          const auto &cbf=objective_manager.template get_matching_active_plugin<ConservativeCBFMisfit<dim>>();
-          const auto &gradient=cbf.gradients();
-          auto eta_riesz=gradient.additive_viscosity_dual;
-          for (const auto &cell:this->get_dof_handler().active_cell_iterators())if (cell->is_locally_owned())
+          KernelCalculator<dim> kernel_calculator(simulator);
+          // KernelCalculator contracts the physical adjoint with derivatives of
+          // the Stokes residual. Objective-specific explicit paths (for example
+          // density in a harmonic observation or CBF denominator) are additive
+          // and are appended by the objective manager afterward.
+          {
+            TimerOutput::Scope timer(this->get_computing_timer(),
+                                     "Adjoint instantaneous: implicit kernel");
+            if (conservative && objective_names.size()==1 && objective_names.front()=="conservative CBF misfit")
               {
-                const auto e=cell->active_cell_index();
-                AssertThrow(gradient.volumes[e]>0,ExcMessage("Zero P0 viscosity control volume."));
-                eta_riesz[e]/=gradient.volumes[e];
+                const auto &cbf=objective_manager.template get_matching_active_plugin<ConservativeCBFMisfit<dim>>();
+                const auto &gradient=cbf.gradients();
+                auto eta_riesz=gradient.additive_viscosity_dual;
+                for (const auto &cell:this->get_dof_handler().active_cell_iterators())if (cell->is_locally_owned())
+                    {
+                      const auto e=cell->active_cell_index();
+                      AssertThrow(gradient.volumes[e]>0,ExcMessage("Zero P0 viscosity control volume."));
+                      eta_riesz[e]/=gradient.volumes[e];
+                    }
+                kernels=KernelRepository<dim>();
+                kernels.set_cell_volumes(gradient.volumes);
+                kernels.add_contribution({objective_names.front(),"conservative CBF total P0 viscosity",PhysicalProperty::viscosity},eta_riesz);
+                // CG1 density is exposed through its typed dual/Riesz API. It is not
+                // a cell field and must not enter the P0 KernelRepository as rho.
               }
-          kernels=KernelRepository<dim>();
-          kernels.set_cell_volumes(gradient.volumes);
-          kernels.add_contribution({objective_names.front(),"conservative CBF total P0 viscosity",PhysicalProperty::viscosity},eta_riesz);
-          // CG1 density is exposed through its typed dual/Riesz API. It is not
-          // a cell field and must not enter the P0 KernelRepository as rho.
+            else
+              kernels = kernel_calculator.calculate(objective_results, adjoint_states);
+          }
+          {
+            TimerOutput::Scope timer(this->get_computing_timer(),
+                                     "Adjoint instantaneous: direct objective kernels");
+            objective_manager.add_direct_kernel_contributions(kernels);
+          }
+          // Scalar viscosity-control covectors are deliberately emitted with
+          // their physical-path names. This makes a five-control gradient
+          // auditable before an optimizer is permitted to consume it.
+          for (const auto &entry : kernels.viscosity_control_gradients())
+            {
+              this->get_pcout() << "ASPECT_LAYERED_VISCOSITY_GRADIENT objective="
+                                << entry.first.first << " path=" << entry.first.second
+                                << " values=";
+              for (unsigned int i = 0; i < entry.second.size(); ++i)
+                this->get_pcout() << (i == 0 ? "" : ",") << entry.second[i];
+              this->get_pcout() << std::endl;
+            }
+          for (const auto &objective_result : objective_results)
+            {
+              const std::vector<double> total_gradient =
+                kernels.total_viscosity_control_gradient(objective_result->objective_name);
+              if (!total_gradient.empty())
+                {
+                  this->get_pcout() << "ASPECT_LAYERED_VISCOSITY_GRADIENT_TOTAL objective="
+                                    << objective_result->objective_name << " values=";
+                  for (unsigned int i = 0; i < total_gradient.size(); ++i)
+                    this->get_pcout() << (i == 0 ? "" : ",") << total_gradient[i];
+                  this->get_pcout() << std::endl;
+                }
+            }
         }
-      else
-        kernels = kernel_calculator.calculate(objective_results, adjoint_states);
-      // Why we need objective_results, isn't adjoint_states enough?
-      objective_manager.add_direct_kernel_contributions(kernels);
+      catch (...)
+        {
+          objective_manager.end_instantaneous_evaluation();
+          throw;
+        }
+      objective_manager.end_instantaneous_evaluation();
+      simulator.get_adjoint_manager().report_benchmark_memory("post_reverse");
     }
   }
 }

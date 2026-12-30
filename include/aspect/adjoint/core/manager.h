@@ -27,6 +27,7 @@
 #include <aspect/adjoint/optimization/initial_temperature_control.h>
 #include <aspect/adjoint/optimization/initial_temperature_optimization.h>
 #include <aspect/adjoint/optimization/material_parameter_optimization.h>
+#include <aspect/adjoint/optimization/layered_viscosity_optimization.h>
 #include <aspect/adjoint/time_dependent/time_dependent_workflow.h>
 #include <aspect/adjoint/time_dependent/trajectory_manager.h>
 #include <aspect/adjoint/diagnostics/diagnostics.h>
@@ -41,6 +42,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace aspect
@@ -163,8 +165,50 @@ namespace aspect
 
         bool optimization_enabled() const;
 
+        /** Return whether Mode-B forward-only execution is active. */
+        bool forward_only_enabled() const;
+
+        /**
+         * Optional override for the adjoint Stokes linear solver tolerance.
+         * Values <= 0 inherit the forward Stokes linear solver tolerance.
+         */
+        double adjoint_stokes_linear_solver_tolerance() const;
+
+        /**
+         * Optional override for the adjoint advection linear solver tolerance.
+         * Values <= 0 inherit the forward temperature/composition tolerance.
+         */
+        double adjoint_advection_linear_solver_tolerance() const;
+
+        /**
+         * Emit a synchronized MPI resident/peak memory benchmark checkpoint
+         * (VmHWM max/sum, VmRSS max/sum, VmPeak max) for @p stage.
+         */
+        void report_benchmark_memory(const std::string &stage) const;
+
+        /** Return whether either reduced optimization workflow is active. */
+        bool has_active_optimization() const;
+
+        /** Return whether the instantaneous five-control optimizer is active. */
+        bool layered_viscosity_optimization_enabled() const;
+
+        /** Return whether the simultaneous density/viscosity test optimizer is active. */
+        bool joint_density_viscosity_optimization_enabled() const;
+
+        /** Return whether the instantaneous full density-correction inverse is active. */
+        bool density_field_optimization_enabled() const;
+
         /** Run the opt-in native ROL reduced initial-temperature solve. */
         void run_initial_temperature_optimization();
+
+        /** Run the five-control instantaneous viscosity optimization. */
+        void run_layered_viscosity_optimization();
+
+        /** Run the simultaneous density/viscosity test optimization. */
+        void run_joint_density_viscosity_optimization();
+
+        /** Run the finite-element density-correction optimization. */
+        void run_density_field_optimization();
 
         /**
          * Store one unique accepted physical state and its accepted outgoing
@@ -246,6 +290,14 @@ namespace aspect
         /** Install T_fixed + P m after an O3 baseline restore. */
         void install_initial_temperature_control(const LinearAlgebra::Vector &control);
 
+        /**
+         * Write the physical initial temperature T_0 = T_fixed + P m to a
+         * single parallel VTU file (field name "T") for coarse-to-fine
+         * multiresolution continuation and postprocessing.
+         */
+        void write_optimized_initial_temperature_vtu(const LinearAlgebra::Vector &control,
+                                                     const std::string &filename);
+
         /** Replace the physical baseline in T_ic = T_fixed + Pm. */
         void
         set_optimization_initial_temperature_baseline(const LinearAlgebra::Vector &baseline);
@@ -261,9 +313,10 @@ namespace aspect
         LinearAlgebra::Vector
         reduced_control_from_physical_temperature(const LinearAlgebra::Vector &temperature);
 
-        /** Return per-control bounds enforcing 0 <= T_fixed + Pm <= 1. */
+        /** Return per-control bounds enforcing @p lower <= T_fixed + Pm <= @p upper. */
         std::pair<LinearAlgebra::Vector, LinearAlgebra::Vector>
-        initial_temperature_control_physical_bounds();
+        initial_temperature_control_physical_bounds(const double lower,
+                                                    const double upper);
 
         /** Return nodal extrema of the physical field T_fixed + Pm. */
         std::pair<double, double>
@@ -301,6 +354,38 @@ namespace aspect
         std::map<std::string, double>
         complete_initial_temperature_control_gradient(LinearAlgebra::Vector &l2_gradient);
 
+        /** Return the replicated material-model log10-viscosity controls. */
+        std::vector<double> layered_viscosity_controls() const;
+
+        /**
+         * Restore the canonical instantaneous baseline, install @p control,
+         * and return the sole objective and its five-entry reduced gradient.
+         */
+        std::pair<double, std::vector<double>>
+        evaluate_layered_viscosity_control(const std::vector<double> &control);
+
+        /**
+         * Evaluate density and layered-viscosity controls together from the
+         * same canonical state. The returned density gradient is the reduced
+         * L2 Riesz representative (including the configured density prior);
+         * the viscosity gradient is the replicated derivative with respect to
+         * log10 reference viscosities.
+         */
+        std::tuple<double, std::vector<double>, LinearAlgebra::Vector>
+        evaluate_joint_density_viscosity_control(
+          const std::vector<double> &viscosity_control,
+          const LinearAlgebra::Vector &density_control);
+
+        /** Density-field counterparts of the temperature-control adapter. */
+        const InitialTemperatureControl<dim> &get_density_field_control_space();
+        std::pair<LinearAlgebra::Vector, LinearAlgebra::Vector>
+        density_field_control_physical_bounds(double lower, double upper);
+        std::map<std::string, double>
+        evaluate_density_field_control(const LinearAlgebra::Vector &control,
+                                       LinearAlgebra::Vector *l2_gradient = nullptr);
+        std::map<std::string, double>
+        complete_density_field_control_gradient(LinearAlgebra::Vector &l2_gradient);
+
       private:
         std::pair<double,std::vector<double>> evaluate_visco_plastic_parameters(
           const std::vector<double> &parameters, bool keep_state);
@@ -330,6 +415,9 @@ namespace aspect
                                          const LinearAlgebra::Vector &second) const;
 
         void ensure_initial_temperature_control_space();
+        void ensure_density_field_control_space();
+        void install_density_field_control(const LinearAlgebra::Vector &control);
+        void density_kernel_to_control_covector(LinearAlgebra::Vector &covector) const;
 
         /**
          * Check that the transient temperature workflow is used only in the
@@ -345,7 +433,8 @@ namespace aspect
         void
         solve_stokes_adjoint_from_rhs(
           const LinearAlgebra::BlockVector &right_hand_side,
-          LinearAlgebra::BlockVector &adjoint_solution);
+          LinearAlgebra::BlockVector &adjoint_solution,
+          const LinearAlgebra::BlockVector *initial_guess = nullptr);
 
         /**
          * Write the latest initial-temperature gradient to one text file per
@@ -362,6 +451,20 @@ namespace aspect
         write_initial_composition_gradients() const;
 
         /**
+         * Assemble the Stokes transpose operator and preconditioner at
+         * @p snapshot and solve for the Stokes adjoint state, optionally warm-
+         * started from @p initial_guess. Returns true if a non-trivial solve
+         * was executed.
+         */
+        bool
+        solve_stokes_adjoint_at_snapshot(
+          const ForwardStateView<dim> &snapshot,
+          const LinearAlgebra::BlockVector &stokes_adjoint_rhs,
+          LinearAlgebra::BlockVector &stokes_adjoint_solution,
+          const LinearAlgebra::BlockVector *initial_guess = nullptr,
+          const bool reuse_matrix_free_stokes_operator = false);
+
+        /**
          * Apply the transpose of the advection-field dependence in the Stokes
          * right hand side for one restored forward state.
          */
@@ -369,7 +472,8 @@ namespace aspect
         add_stokes_field_transpose(const AdvectionField &advection_field,
                                    const ForwardStateView<dim> &snapshot,
                                    const LinearAlgebra::BlockVector &stokes_adjoint_rhs,
-                                   LinearAlgebra::BlockVector &field_adjoint);
+                                   LinearAlgebra::BlockVector &field_adjoint,
+                                   const LinearAlgebra::BlockVector *initial_guess = nullptr);
 
         /**
          * Apply the transpose of the advection-field dependence in the Stokes
@@ -482,6 +586,7 @@ namespace aspect
         Diagnostics::Manager<dim> diagnostics_manager;
         InitialTemperatureOptimization<dim> initial_temperature_optimization;
         MaterialParameterOptimization<dim> material_parameter_optimization;
+        LayeredViscosityOptimization<dim> layered_viscosity_optimization;
         TimeDependentWorkflow<dim> time_dependent_workflow;
         std::vector<std::unique_ptr<ObjectiveResult>> objective_results;
         std::vector<std::unique_ptr<AdjointState>> adjoint_states;
@@ -507,6 +612,8 @@ namespace aspect
         KernelRepository<dim> kernels;
         std::string material_model_name;
         std::string advection_preconditioner;
+        double adjoint_stokes_linear_tolerance;
+        double adjoint_advection_linear_tolerance;
         bool run_advection_preconditioner_comparison;
         bool run_material_model_adjoint_vjp_diagnostic;
         double material_model_adjoint_vjp_diagnostic_epsilon;

@@ -136,6 +136,53 @@ namespace aspect
                              "accepted forward time steps. Check the end time and time-stepping setup."));
 
       manager.report_trajectory_statistics("forward archive complete");
+      manager.report_benchmark_memory("post_forward");
+
+      // Mode B: adjoint-enabled forward (trajectory recording + terminal
+      // objective evaluation without reverse propagation).
+      if (!resuming_reverse && manager.forward_only_enabled())
+        {
+          ScopedSimulatorState<dim> forward_only_state(*manager.simulator);
+          std::map<std::string, double> objective_values;
+          {
+            TimerOutput::Scope obj_timer(manager.get_computing_timer(),
+                                         "Adjoint terminal objective evaluation");
+            objective_values = manager.objective_manager.evaluate_terminal_objectives();
+          }
+          for (const auto &value : this->running_stokes_objective_values)
+            objective_values[value.first] += value.second;
+
+          manager.objective_results.clear();
+          for (const auto &objective_value : objective_values)
+            {
+              auto result = std::make_unique<ObjectiveResult>();
+              result->objective_name = objective_value.first;
+              result->value = objective_value.second;
+              result->right_hand_side.reinit(
+                manager.introspection().index_sets.system_partitioning,
+                manager.get_mpi_communicator());
+              result->right_hand_side = 0.0;
+              manager.objective_results.push_back(std::move(result));
+
+              manager.get_pcout() << "   Time-dependent terminal objective '"
+                                  << objective_value.first
+                                  << "' = "
+                                  << std::setprecision(16)
+                                  << objective_value.second
+                                  << std::setprecision(6)
+                                  << std::endl;
+            }
+
+          if (lifecycle_cleanup_enabled
+              && manager.trajectory_manager.configuration().cleanup_policy != TrajectoryCleanupPolicy::keep)
+            {
+              TimerOutput::Scope cleanup_timer(manager.get_computing_timer(),
+                                               "Adjoint trajectory cleanup");
+              manager.trajectory_manager.archive().remove_archive();
+            }
+          manager.report_benchmark_memory("post_cleanup");
+          return;
+        }
       if (!resuming_reverse && manager.run_trajectory_stokes_recovery_check)
         manager.run_trajectory_stokes_recovery_diagnostic();
       if (!resuming_reverse && manager.run_trajectory_replay_check)
@@ -222,7 +269,11 @@ namespace aspect
             manager.diagnostics_manager.output_terminal_seed_diagnostics_enabled();
           if (output_terminal_seed_diagnostics)
             manager.diagnostics_manager.begin_terminal_seed_diagnostics();
-          reverse_state.objective_values = manager.objective_manager.evaluate_terminal_objectives();
+          {
+            TimerOutput::Scope obj_timer(manager.get_computing_timer(),
+                                         "Adjoint terminal objective evaluation");
+            reverse_state.objective_values = manager.objective_manager.evaluate_terminal_objectives();
+          }
           if (output_terminal_seed_diagnostics)
             manager.diagnostics_manager.record_terminal_objective_evaluation();
           // Running Stokes objectives are added to the completed value map
@@ -478,6 +529,117 @@ namespace aspect
 
       TimerOutput::Scope reverse_timer(manager.get_computing_timer(),
                                        "Adjoint trajectory reverse sweep");
+      // Inspect exact material-model dependencies once for this reverse sweep:
+      //  1) If neither viscosity nor density depends on temperature or active
+      //     compositional fields (e.g., pure kinematic alpha=0, eta_T=0), the
+      //     Stokes adjoint contributes identically zero to advected-field
+      //     gradients and solving the adjoint Stokes system can be skipped.
+      //  2) If viscosity has no state dependence (depth/position-only), the
+      //     matrix-free Stokes operator and GMG hierarchy can be assembled
+      //     once per fixed-mesh reverse sweep and reused across steps.
+      const MaterialModel::NonlinearDependence::ModelDependence model_dependence =
+        manager.get_material_model().get_model_dependence();
+      // Keep upstream material models untouched: some models (e.g., Simple)
+      // statically declare density temperature dependence even when thermal
+      // expansion alpha == 0. Probe one local cell with a finite temperature
+      // perturbation and MPI-reduce to verify whether d(rho)/dT is identically
+      // zero across the domain.
+      bool density_depends_on_temperature =
+        ((static_cast<int>(model_dependence.density)
+          & static_cast<int>(MaterialModel::NonlinearDependence::temperature)) != 0);
+      if (density_depends_on_temperature)
+        {
+          int local_has_nonzero_drho_dT = 0;
+          for (const auto &cell : manager.get_dof_handler().active_cell_iterators())
+            if (cell->is_locally_owned())
+              {
+                MaterialModel::MaterialModelInputs<dim> in_a(1, manager.introspection().n_compositional_fields);
+                MaterialModel::MaterialModelOutputs<dim> out_a(1, manager.introspection().n_compositional_fields);
+                MaterialModel::MaterialModelOutputs<dim> out_b(1, manager.introspection().n_compositional_fields);
+                in_a.position[0] = cell->center();
+                in_a.temperature[0] = 1000.0;
+                in_a.pressure[0] = 1.0e9;
+                in_a.requested_properties = MaterialModel::MaterialProperties::density;
+                manager.get_material_model().evaluate(in_a, out_a);
+                in_a.temperature[0] = 2000.0;
+                manager.get_material_model().evaluate(in_a, out_b);
+                if (std::abs(out_b.densities[0] - out_a.densities[0])
+                    > 1e-14 * std::max(1.0, std::abs(out_a.densities[0])))
+                  local_has_nonzero_drho_dT = 1;
+                break;
+              }
+          density_depends_on_temperature =
+            (Utilities::MPI::max(local_has_nonzero_drho_dT,
+                                 manager.get_mpi_communicator()) != 0);
+        }
+      const bool stokes_depends_on_temperature =
+        ((static_cast<int>(model_dependence.viscosity)
+          & static_cast<int>(MaterialModel::NonlinearDependence::temperature)) != 0)
+        || density_depends_on_temperature;
+      const bool stokes_depends_on_composition =
+        (manager.introspection().n_compositional_fields > 0)
+        && (((static_cast<int>(model_dependence.viscosity)
+              & static_cast<int>(MaterialModel::NonlinearDependence::compositional_fields)) != 0)
+            || ((static_cast<int>(model_dependence.density)
+                 & static_cast<int>(MaterialModel::NonlinearDependence::compositional_fields)) != 0));
+      const bool need_stokes_adjoint_coupling =
+        stokes_depends_on_temperature || stokes_depends_on_composition;
+      const bool viscosity_is_state_independent =
+        (model_dependence.viscosity == MaterialModel::NonlinearDependence::none);
+
+      // Retain the latest Stokes adjoint solution and RHS across reverse steps
+      // for Rayleigh-scaled warm starts and optional matrix-free operator reuse.
+      LinearAlgebra::BlockVector previous_stokes_adjoint_solution;
+      LinearAlgebra::BlockVector previous_stokes_adjoint_rhs;
+      bool has_previous_stokes_adjoint_solution = false;
+      bool cached_matrix_free_stokes_operator = false;
+      double cached_matrix_free_pressure_scaling = 0.0;
+      types::global_cell_index cached_matrix_free_n_cells = 0;
+
+      const unsigned int vel_block = manager.introspection().block_indices.velocities;
+      const auto make_rayleigh_warm_guess =
+        [&](const LinearAlgebra::BlockVector &current_rhs,
+            LinearAlgebra::BlockVector &scaled_guess) -> const LinearAlgebra::BlockVector *
+      {
+        if (!has_previous_stokes_adjoint_solution)
+          return nullptr;
+        scaled_guess = previous_stokes_adjoint_solution;
+        const double prev_norm =
+          previous_stokes_adjoint_rhs.block(vel_block).l2_norm();
+        if (prev_norm > std::numeric_limits<double>::min())
+          {
+            const double dot =
+              current_rhs.block(vel_block) * previous_stokes_adjoint_rhs.block(vel_block);
+            const double gamma = dot / (prev_norm * prev_norm);
+            if (std::isfinite(gamma) && gamma > 0.1 && gamma < 10.0)
+              scaled_guess *= gamma;
+          }
+        return &scaled_guess;
+      };
+      const auto can_reuse_matrix_free_stokes = [&](const bool cold_rebuild_diag) -> bool
+      {
+        if (!viscosity_is_state_independent || cold_rebuild_diag
+            || !cached_matrix_free_stokes_operator
+            || manager.simulator->stokes_matrix_free == nullptr)
+          return false;
+        const double current_ps = manager.simulator->compute_pressure_scaling_factor();
+        const types::global_cell_index current_ncells =
+          manager.get_triangulation().n_global_active_cells();
+        return current_ps == cached_matrix_free_pressure_scaling
+               && current_ncells == cached_matrix_free_n_cells;
+      };
+      const auto record_matrix_free_stokes_cache = [&]()
+      {
+        if (viscosity_is_state_independent
+            && manager.simulator->stokes_matrix_free != nullptr)
+          {
+            cached_matrix_free_stokes_operator = true;
+            cached_matrix_free_pressure_scaling =
+              manager.simulator->compute_pressure_scaling_factor();
+            cached_matrix_free_n_cells =
+              manager.get_triangulation().n_global_active_cells();
+          }
+      };
       while (reverse_state.next_reverse_step > 0)
         {
           // At loop entry, history slot 0 contains all seeds of q_n. Applying
@@ -531,20 +693,41 @@ namespace aspect
               // residual to invert. Only the Stokes dependence can still feed
               // back to field variables, and the remaining terminal/current
               // seed is simply part of the initial-condition gradient.
-              manager.add_stokes_field_transpose(AdvectionField::temperature(),
-                                                 snapshot,
-                                                 stokes_adjoint_right_hand_sides[0],
-                                                 temperature_adjoints[1]);
+              {
+                TimerOutput::Scope stokes_rev_timer(manager.get_computing_timer(),
+                                                    "Adjoint reverse: Stokes transpose");
+                if (need_stokes_adjoint_coupling || run_cold_rebuild_diagnostic_here)
+                  {
+                    LinearAlgebra::BlockVector stokes_adjoint_solution;
+                    LinearAlgebra::BlockVector scaled_guess;
+                    const bool reuse_mf =
+                      can_reuse_matrix_free_stokes(run_cold_rebuild_diagnostic_here);
+                    if (manager.solve_stokes_adjoint_at_snapshot(
+                          snapshot,
+                          stokes_adjoint_right_hand_sides[0],
+                          stokes_adjoint_solution,
+                          make_rayleigh_warm_guess(stokes_adjoint_right_hand_sides[0], scaled_guess),
+                          reuse_mf))
+                      {
+                        record_matrix_free_stokes_cache();
+                        previous_stokes_adjoint_solution = stokes_adjoint_solution;
+                        previous_stokes_adjoint_rhs = stokes_adjoint_right_hand_sides[0];
+                        has_previous_stokes_adjoint_solution = true;
+                        manager.add_stokes_rhs_field_transpose(AdvectionField::temperature(),
+                                                               snapshot,
+                                                               stokes_adjoint_solution,
+                                                               temperature_adjoints[1]);
+                        for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
+                          manager.add_stokes_rhs_field_transpose(AdvectionField::composition(c),
+                                                                 snapshot,
+                                                                 stokes_adjoint_solution,
+                                                                 composition_adjoints[c][1]);
+                      }
+                  }
+              }
               temperature_adjoints[1] += temperature_adjoints[0];
-
               for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
-                {
-                  manager.add_stokes_field_transpose(AdvectionField::composition(c),
-                                                     snapshot,
-                                                     stokes_adjoint_right_hand_sides[0],
-                                                     composition_adjoints[c][1]);
-                  composition_adjoints[c][1] += composition_adjoints[c][0];
-                }
+                composition_adjoints[c][1] += composition_adjoints[c][0];
             }
           else
             {
@@ -556,22 +739,48 @@ namespace aspect
               if (reverse_index == manager.trajectory_manager.archive().size())
                 manager.report_mpi_adjoint_memory_checkpoint(
                   "before first reverse Stokes setup", &snapshot.solution.get());
-              manager.add_stokes_field_transpose(AdvectionField::temperature(),
-                                                 snapshot,
-                                                 stokes_adjoint_right_hand_sides[0],
-                                                 temperature_adjoints[0]);
-              if (reverse_index == manager.trajectory_manager.archive().size())
-                manager.report_mpi_adjoint_memory_checkpoint(
-                  "after first reverse Stokes setup", &snapshot.solution.get());
-              if (run_cold_rebuild_diagnostic_here)
-                manager.get_pcout()
-                    << "   Adjoint matrix-free cold-rebuild diagnostic: first "
-                    << "reverse Stokes preconditioner rebuild completed." << std::endl;
-              for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
-                manager.add_stokes_field_transpose(AdvectionField::composition(c),
-                                                   snapshot,
-                                                   stokes_adjoint_right_hand_sides[0],
-                                                   composition_adjoints[c][0]);
+              {
+                TimerOutput::Scope stokes_rev_timer(manager.get_computing_timer(),
+                                                    "Adjoint reverse: Stokes transpose");
+                LinearAlgebra::BlockVector stokes_adjoint_solution;
+                LinearAlgebra::BlockVector scaled_guess;
+                bool solved_stokes = false;
+                if (need_stokes_adjoint_coupling || run_cold_rebuild_diagnostic_here)
+                  {
+                    const bool reuse_mf =
+                      can_reuse_matrix_free_stokes(run_cold_rebuild_diagnostic_here);
+                    solved_stokes = manager.solve_stokes_adjoint_at_snapshot(
+                                      snapshot,
+                                      stokes_adjoint_right_hand_sides[0],
+                                      stokes_adjoint_solution,
+                                      make_rayleigh_warm_guess(stokes_adjoint_right_hand_sides[0], scaled_guess),
+                                      reuse_mf);
+                    if (solved_stokes)
+                      {
+                        record_matrix_free_stokes_cache();
+                        previous_stokes_adjoint_solution = stokes_adjoint_solution;
+                        previous_stokes_adjoint_rhs = stokes_adjoint_right_hand_sides[0];
+                        has_previous_stokes_adjoint_solution = true;
+                        manager.add_stokes_rhs_field_transpose(AdvectionField::temperature(),
+                                                               snapshot,
+                                                               stokes_adjoint_solution,
+                                                               temperature_adjoints[0]);
+                      }
+                  }
+                if (reverse_index == manager.trajectory_manager.archive().size())
+                  manager.report_mpi_adjoint_memory_checkpoint(
+                    "after first reverse Stokes setup", &snapshot.solution.get());
+                if (run_cold_rebuild_diagnostic_here)
+                  manager.get_pcout()
+                      << "   Adjoint matrix-free cold-rebuild diagnostic: first "
+                      << "reverse Stokes preconditioner rebuild completed." << std::endl;
+                if (solved_stokes)
+                  for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
+                    manager.add_stokes_rhs_field_transpose(AdvectionField::composition(c),
+                                                           snapshot,
+                                                           stokes_adjoint_solution,
+                                                           composition_adjoints[c][0]);
+              }
 
               std::vector<LinearAlgebra::BlockVector> previous_composition_adjoint_slice;
               std::vector<LinearAlgebra::BlockVector> previous_previous_composition_adjoint_slice;
@@ -588,44 +797,42 @@ namespace aspect
                     previous_previous_composition_adjoint_slice.push_back(composition_adjoints[c][2]);
                 }
 
-              advection_adjoint_calculator.propagate_temperature_adjoint(
-                snapshot,
-                temperature_adjoints[0],
-                temperature_adjoints[1],
-                snapshot_index > 0 ? &temperature_adjoints[2] : nullptr,
-                stokes_adjoint_right_hand_sides[1],
-                snapshot_index > 0 ? &stokes_adjoint_right_hand_sides[2] : nullptr,
-                manager.introspection().n_compositional_fields > 0 ? &previous_composition_adjoint_slice : nullptr,
-                (manager.introspection().n_compositional_fields > 0 && snapshot_index > 0)
-                ? &previous_previous_composition_adjoint_slice
-                : nullptr);
-
-              // Algebraically this call applies the temperature row of
-              // R_n^T. For BDF2 it distributes mass-term sensitivity with the
-              // recorded variable-step coefficients to both q_{n-1} and
-              // q_{n-2}; it also reverses advection velocity, diffusion,
-              // material prefactors, and the active artificial-viscosity map.
-
-              // Scatter the modified slices back into the persistent adjoint
-              // history after propagate_temperature_adjoint() has added BDF,
-              // velocity, artificial-viscosity, and material-prefactor transpose
-              // contributions.
-              for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
-                {
-                  composition_adjoints[c][1] = previous_composition_adjoint_slice[c];
-                  if (snapshot_index > 0)
-                    composition_adjoints[c][2] = previous_previous_composition_adjoint_slice[c];
-                }
-
-              for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
-                advection_adjoint_calculator.propagate_advection_field_adjoint(
-                  AdvectionField::composition(c),
+              {
+                TimerOutput::Scope adv_rev_timer(manager.get_computing_timer(),
+                                                 "Adjoint reverse: advection transpose");
+                advection_adjoint_calculator.propagate_temperature_adjoint(
                   snapshot,
-                  composition_adjoints[c][0],
-                  composition_adjoints[c][1],
-                  snapshot_index > 0 ? &composition_adjoints[c][2] : nullptr,
+                  temperature_adjoints[0],
+                  temperature_adjoints[1],
+                  snapshot_index > 0 ? &temperature_adjoints[2] : nullptr,
                   stokes_adjoint_right_hand_sides[1],
-                  snapshot_index > 0 ? &stokes_adjoint_right_hand_sides[2] : nullptr);
+                  snapshot_index > 0 ? &stokes_adjoint_right_hand_sides[2] : nullptr,
+                  manager.introspection().n_compositional_fields > 0 ? &previous_composition_adjoint_slice : nullptr,
+                  (manager.introspection().n_compositional_fields > 0 && snapshot_index > 0)
+                  ? &previous_previous_composition_adjoint_slice
+                  : nullptr);
+
+                // Scatter the modified slices back into the persistent adjoint
+                // history after propagate_temperature_adjoint() has added BDF,
+                // velocity, artificial-viscosity, and material-prefactor transpose
+                // contributions.
+                for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
+                  {
+                    composition_adjoints[c][1] = previous_composition_adjoint_slice[c];
+                    if (snapshot_index > 0)
+                      composition_adjoints[c][2] = previous_previous_composition_adjoint_slice[c];
+                  }
+
+                for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
+                  advection_adjoint_calculator.propagate_advection_field_adjoint(
+                    AdvectionField::composition(c),
+                    snapshot,
+                    composition_adjoints[c][0],
+                    composition_adjoints[c][1],
+                    snapshot_index > 0 ? &composition_adjoints[c][2] : nullptr,
+                    stokes_adjoint_right_hand_sides[1],
+                    snapshot_index > 0 ? &stokes_adjoint_right_hand_sides[2] : nullptr);
+              }
             }
 
           // Commit the state immediately before the next step. Moving the
@@ -740,18 +947,32 @@ namespace aspect
       // Any Stokes RHS left at the initial time level has no earlier
       // advection step to absorb it, so solve/scatter it directly into the
       // initial field gradients.
-      if (stokes_adjoint_right_hand_sides[1].l2_norm()
+      if (need_stokes_adjoint_coupling
+          && stokes_adjoint_right_hand_sides[1].l2_norm()
           > std::numeric_limits<double>::min())
         {
-          manager.add_stokes_field_transpose(AdvectionField::temperature(),
-                                             manager.reconstruct_forward_snapshot(0),
-                                             stokes_adjoint_right_hand_sides[1],
-                                             temperature_adjoints[1]);
-          for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
-            manager.add_stokes_field_transpose(AdvectionField::composition(c),
-                                               manager.reconstruct_forward_snapshot(0),
-                                               stokes_adjoint_right_hand_sides[1],
-                                               composition_adjoints[c][1]);
+          const ForwardStateView<dim> initial_snapshot = manager.reconstruct_forward_snapshot(0);
+          LinearAlgebra::BlockVector stokes_adjoint_solution;
+          LinearAlgebra::BlockVector scaled_guess;
+          const bool reuse_mf = can_reuse_matrix_free_stokes(false);
+          if (manager.solve_stokes_adjoint_at_snapshot(
+                initial_snapshot,
+                stokes_adjoint_right_hand_sides[1],
+                stokes_adjoint_solution,
+                make_rayleigh_warm_guess(stokes_adjoint_right_hand_sides[1], scaled_guess),
+                reuse_mf))
+            {
+              record_matrix_free_stokes_cache();
+              manager.add_stokes_rhs_field_transpose(AdvectionField::temperature(),
+                                                     initial_snapshot,
+                                                     stokes_adjoint_solution,
+                                                     temperature_adjoints[1]);
+              for (unsigned int c = 0; c < manager.introspection().n_compositional_fields; ++c)
+                manager.add_stokes_rhs_field_transpose(AdvectionField::composition(c),
+                                                       initial_snapshot,
+                                                       stokes_adjoint_solution,
+                                                       composition_adjoints[c][1]);
+            }
         }
 
       this->initial_temperature_gradient = temperature_adjoints[1];
@@ -793,6 +1014,7 @@ namespace aspect
         }
 
       manager.report_trajectory_statistics("reverse complete");
+      manager.report_benchmark_memory("post_reverse");
 
       // A normal return means all final scientific outputs above are durable.
       // Do not place this in a destructor: an exception must leave both the
@@ -815,6 +1037,7 @@ namespace aspect
                               << " bytes after successful reverse completion."
                               << std::endl;
         }
+      manager.report_benchmark_memory("post_cleanup");
 
       // simulator_state restores the forward state even if the reverse sweep,
       // checkpoint transaction, or cleanup path throws.

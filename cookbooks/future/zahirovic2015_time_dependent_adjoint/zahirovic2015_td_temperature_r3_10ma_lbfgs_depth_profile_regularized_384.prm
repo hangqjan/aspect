@@ -1,0 +1,32 @@
+# Production r=3, 10 Ma initial-temperature inversion from the original
+# depth-profile initial condition. This is intentionally independent of both
+# the tomography-initial experiment and its accepted optimization states.
+#
+# The unregularized depth-profile baseline was J_0 =
+# 5.755596883098385e24. The multiplier below therefore starts the data term
+# at one. With a zero initial control, the prior is initially zero.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_bounds_192.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-384/output
+
+subsection Adjoint
+  subsection Optimization
+    # The included case retains the original function/depth-profile initial
+    # temperature. Do not override it with the tomography ASCII model here.
+    set Maximum iterations = 120
+    set L-BFGS history size = 15
+    # ROL uses a volume-normalized temperature-RMS metric, so the normalized
+    # objective has an O(1) projected-gradient scale rather than the old
+    # extensive K sqrt(volume) representation.
+    set Gradient tolerance = 1e-8
+    set Temperature objective normalization = 1.737439261836688e-25
+
+    # R_T = lambda/(2 V T_s^2) int[delta_T^2 + ell^2 |grad delta_T|^2] dV.
+    set Initial temperature regularization = 1.0
+    set Initial temperature regularization temperature scale = 1000.0
+    set Initial temperature regularization length scale = 200000.0
+
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-lbfgs-depth-profile-regularized-384/output/optimization_state
+    set Resume optimization state = false
+  end
+end

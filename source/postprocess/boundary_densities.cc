@@ -172,6 +172,8 @@ namespace aspect
       const BoundaryMeanDensityBoundary boundary,
       const double scalar_seed)
     {
+      TimerOutput::Scope timer(access.get_computing_timer(),
+                               "Self-gravity: boundary mean-density transpose");
       const Quadrature<dim-1> &face_quadrature = access.introspection().face_quadratures.temperature;
       FEFaceValues<dim> face_values(access.get_mapping(), access.get_fe(), face_quadrature,
                                     update_JxW_values);

@@ -898,6 +898,7 @@ namespace aspect
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_single_Stokes:
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_single_Stokes_adjoint_temperature:
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_iterated_Stokes:
+          case Parameters<dim>::NonlinearSolver::Kind::single_Advection_iterated_Stokes_adjoint_temperature:
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_iterated_defect_correction_Stokes:
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_iterated_Newton_Stokes:
           case Parameters<dim>::NonlinearSolver::Kind::iterated_Advection_no_Stokes:
@@ -934,6 +935,7 @@ namespace aspect
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_single_Stokes:
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_single_Stokes_adjoint_temperature:
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_iterated_Stokes:
+          case Parameters<dim>::NonlinearSolver::Kind::single_Advection_iterated_Stokes_adjoint_temperature:
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_iterated_defect_correction_Stokes:
           case Parameters<dim>::NonlinearSolver::Kind::single_Advection_iterated_Newton_Stokes:
           case Parameters<dim>::NonlinearSolver::Kind::iterated_Advection_and_Stokes:
@@ -2048,6 +2050,7 @@ namespace aspect
             }
 
             case NonlinearSolver::single_Advection_iterated_Stokes:
+            case NonlinearSolver::single_Advection_iterated_Stokes_adjoint_temperature:
             {
               solve_single_advection_iterated_stokes();
               break;
@@ -2438,7 +2441,7 @@ namespace aspect
     // state before installing a new initial-temperature control; it never
     // relies on the initial-temperature plugin after this point.
     if (adjoint_manager != nullptr
-        && adjoint_manager->time_dependent_temperature_workflow_enabled()
+        && adjoint_manager->has_active_optimization()
         && pre_refinement_step == parameters.initial_adaptive_refinement
         && !adjoint_manager->has_optimization_initial_state())
       adjoint_manager->capture_optimization_initial_state();

@@ -1,0 +1,23 @@
+# Current-code TD-GADOPT synthetic-twin truth trajectory.
+#
+# The runner replaces __GADOPT_WORK_DIR__ with an absolute writable directory
+# containing the generated 33 by 33 initial-temperature table.  Keeping the
+# table external avoids relying on muparser support for erf() while retaining
+# the analytic G-ADOPT reference profile exactly at every Q1 grid vertex.
+
+include $ASPECT_SOURCE_DIR/benchmarks/adjoint_gadopt_mantle_convection/reference_forward_32.prm
+
+set Output directory = __GADOPT_WORK_DIR__/truth_output
+
+subsection Termination criteria
+  set End step = 10
+end
+
+subsection Initial temperature model
+  set Model name = ascii data
+
+  subsection Ascii data model
+    set Data directory = __GADOPT_WORK_DIR__/data
+    set Data file name = truth_initial_temperature.txt
+  end
+end

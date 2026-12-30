@@ -149,7 +149,8 @@ namespace aspect
 
         void
         solve(const LinearAlgebra::BlockVector &right_hand_side,
-              LinearAlgebra::BlockVector &adjoint_solution);
+              LinearAlgebra::BlockVector &adjoint_solution,
+              const LinearAlgebra::BlockVector *initial_guess = nullptr);
 
       private:
         Simulator<dim> &simulator;

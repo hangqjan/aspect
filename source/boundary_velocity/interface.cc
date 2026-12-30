@@ -95,6 +95,16 @@ namespace aspect
 
 
     template <int dim>
+    void
+    Manager<dim>::reset_runtime_state_for_new_evaluation ()
+    {
+      for (const auto &plugin : this->plugin_objects)
+        plugin->reset_runtime_state_for_new_evaluation();
+    }
+
+
+
+    template <int dim>
     DEAL_II_DEPRECATED
     const std::map<types::boundary_id, std::pair<std::string,std::vector<std::string>>> &
     Manager<dim>::get_active_boundary_velocity_names () const

@@ -1,0 +1,35 @@
+# Same component test as five_layer_dynamic_topography_q2_fd.prm.in, with
+# material averaging disabled. This isolates the derivative through ASPECT's
+# harmonic material averaging from the CBF and Stokes-adjoint operators.
+include $ASPECT_SOURCE_DIR/cookbooks/steinberger_geoid_viscosity_inversion/five_layer_gradient_smoke.prm
+
+set Output directory = @OUTPUT_DIRECTORY@
+
+subsection Mesh refinement
+  set Initial global refinement = 2
+end
+
+subsection Material model
+  set Material averaging = none
+  subsection Tomography radial viscosity
+    set Layer log10 reference viscosities = @LAYER_LOG10_VISCOSITIES@
+  end
+end
+
+subsection Solver parameters
+  subsection Stokes solver parameters
+    set Stokes solver type = block AMG
+  end
+end
+
+subsection Adjoint
+  set List of objectives = dynamic topography
+  subsection Dynamic topography
+    set Target topography model = function
+    subsection Function
+      set Coordinate system = spherical
+      set Variable names = r,phi,theta
+      set Function expression = 0
+    end
+  end
+end

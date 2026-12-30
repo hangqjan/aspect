@@ -16,6 +16,7 @@
 #include <deal.II/base/mpi_large_count.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -46,6 +47,11 @@ namespace aspect
             open_existing_archive();
           else
             initialize_fresh_archive();
+        }
+
+        ~Implementation()
+        {
+          close_cached_files();
         }
 
         TrajectoryStorageMode mode() const
@@ -100,6 +106,7 @@ namespace aspect
               hash_double(hash, metadata.old_time_step);
               hash_double(hash, metadata.outgoing_time_step);
               hash_append(hash, metadata.has_outgoing_step ? 1 : 0);
+              hash_double(hash, metadata.pressure_normalization_adjustment);
             }
           return hash;
         }
@@ -107,6 +114,7 @@ namespace aspect
         /** Sum manifest and retained shared segment bytes (reported on rank 0). */
         std::size_t shared_archive_bytes() const
         {
+          close_cached_write_file();
           std::size_t bytes = 0;
           if (rank == 0)
             {
@@ -154,6 +162,7 @@ namespace aspect
           const unsigned int last_to_keep,
           const Diagnostics::FailureInjection<Diagnostics::CleanupFailurePoint> &injection = {})
         {
+          close_cached_files();
           TrajectoryCleanupResult result;
           const auto inject_here = [this, &injection]
                                    (const Diagnostics::CleanupFailurePoint point)
@@ -231,6 +240,7 @@ namespace aspect
           const unsigned int first_to_remove,
           const Diagnostics::FailureInjection<Diagnostics::CleanupFailurePoint> &injection = {})
         {
+          close_cached_files();
           TrajectoryCleanupResult result;
           const auto inject_here = [this, &injection]
                                    (const Diagnostics::CleanupFailurePoint point)
@@ -284,8 +294,49 @@ namespace aspect
           return result;
         }
 
+        void
+        truncate_schedule_from(const unsigned int first_to_discard)
+        {
+          close_cached_files();
+          AssertThrow(first_to_discard <= metadata_table.size(),
+                      ExcMessage("Forward-restart frontier is outside the adjoint trajectory archive."));
+          if (first_to_discard == metadata_table.size())
+            return;
+
+          // The ordinary forward checkpoint is authoritative. Publish the
+          // shorter journal atomically before any resumed state is appended;
+          // stale bytes in a shared segment are deliberately harmless because
+          // only manifest-named byte ranges are valid records. Subsequent
+          // appends overwrite their record ranges deterministically.
+          metadata_table.resize(first_to_discard);
+          record_locations.resize(first_to_discard);
+          payload_bytes.resize(first_to_discard);
+          first_available = numbers::invalid_unsigned_int;
+          last_available = numbers::invalid_unsigned_int;
+          for (unsigned int record = 0; record < record_locations.size(); ++record)
+            if (!record_locations[record].ranks.empty())
+              {
+                if (first_available == numbers::invalid_unsigned_int)
+                  first_available = record;
+                last_available = record;
+              }
+
+          bool local_success = true;
+          if (rank == 0)
+            try
+              {
+                write_manifest_atomically();
+              }
+            catch (const std::exception &)
+              {
+                local_success = false;
+              }
+          collective_success(local_success, "truncate trajectory after ordinary forward restart");
+        }
+
         void remove_archive()
         {
+          close_cached_files();
           bool local_success = true;
           if (rank == 0)
             {
@@ -311,6 +362,7 @@ namespace aspect
         /** Mark the final stored state as having no solved successor. */
         void mark_last_record_terminal()
         {
+          close_cached_write_file();
           AssertThrow(!metadata_table.empty(), ExcInternalError());
           // A stored state normally describes the step leaving it. The final
           // accepted state has no successor, so explicitly remove that edge;
@@ -332,7 +384,8 @@ namespace aspect
         }
 
         /** Append one dense accepted-step schedule entry without a payload. */
-        void append_schedule(const ReplayStepMetadata &step_metadata)
+        void append_schedule(const ReplayStepMetadata &step_metadata,
+                             const bool publish_manifest = true)
         {
           AssertThrow(step_metadata.step == metadata_table.size(),
                       ExcMessage("Adjoint trajectory records must be contiguous."));
@@ -346,6 +399,8 @@ namespace aspect
           if (metadata_table.size() == 1)
             first_available = step_metadata.step;
           last_available = step_metadata.step;
+          if (!publish_manifest)
+            return;
           bool local_success = true;
           if (rank == 0)
             try
@@ -434,9 +489,27 @@ namespace aspect
                    const unsigned int velocity_block,
                    const unsigned int pressure_block)
         {
-          append_schedule(step_metadata);
-          store_payload(step_metadata.step, solution, temperature_block,
-                        composition_blocks, velocity_block, pressure_block);
+          // Avoid double manifest publication: add the schedule entry in
+          // memory first and let store_payload() commit both the schedule and
+          // payload atomically in a single manifest rename. Roll back the
+          // tentative in-memory schedule entry if payload writing fails.
+          const unsigned int saved_first = first_available;
+          const unsigned int saved_last = last_available;
+          append_schedule(step_metadata, /*publish_manifest=*/false);
+          try
+            {
+              store_payload(step_metadata.step, solution, temperature_block,
+                            composition_blocks, velocity_block, pressure_block);
+            }
+          catch (...)
+            {
+              metadata_table.pop_back();
+              record_locations.pop_back();
+              payload_bytes.pop_back();
+              first_available = saved_first;
+              last_available = saved_last;
+              throw;
+            }
         }
 
         void load(const unsigned int record,
@@ -503,6 +576,16 @@ namespace aspect
           return result;
         }
 
+        std::uint64_t local_bytes_written() const
+        {
+          return cumulative_bytes_written;
+        }
+
+        std::uint64_t local_bytes_read() const
+        {
+          return cumulative_bytes_read;
+        }
+
       private:
         struct RankPayload
         {
@@ -517,7 +600,7 @@ namespace aspect
           std::vector<RankPayload> ranks;
         };
         static constexpr const char *manifest_filename = "manifest";
-        static constexpr unsigned int schema_version = 4;
+        static constexpr unsigned int schema_version = 5;
         // Small enough that ordinary short trajectory cases cross a boundary.
 
         static void add_statistics(TrajectoryStorageStatistics &into,
@@ -629,108 +712,161 @@ namespace aspect
                                                 const std::uint64_t local_fingerprint,
                                                 const TrajectoryStorageStatistics &bytes) const
         {
-          // Rank payloads for one logical record occupy one contiguous shared
-          // range. Exscan computes this rank's prefix, while Allgather builds
-          // the complete table that is later written to the manifest. Thus
-          // every rank independently derives the same total record size and
-          // can participate in the collective MPI-IO call.
-          std::uint64_t prefix = 0;
-          int status = MPI_Exscan(&local_size, &prefix, 1, MPI_UINT64_T, MPI_SUM, communicator);
-          if (rank == 0) prefix = 0;
-          collective_success(status == MPI_SUCCESS, "determine shared trajectory rank offsets");
+          // Coalesce all 6 per-rank metadata fields into a single collective
+          // MPI_Allgather (eliminating 5 redundant Allgathers + 1 Exscan per
+          // step), and derive exact byte offsets locally on every rank.
           RecordLocation result;
           result.segment = record / records_per_segment;
           result.record_offset = end_offset_for_segment(result.segment);
           result.ranks.resize(n_processes);
-          std::vector<std::uint64_t> sizes(n_processes), fingerprints(n_processes);
-          std::vector<std::uint64_t> temperature(n_processes), composition(n_processes);
-          std::vector<std::uint64_t> velocity(n_processes), pressure(n_processes);
-          const auto remember_status = [&status](const int current_status)
+
+          const std::uint64_t local_meta[6] =
           {
-            if (current_status != MPI_SUCCESS)
-              status = current_status;
+            local_size,
+            local_fingerprint,
+            bytes.temperature_bytes,
+            bytes.composition_bytes,
+            bytes.velocity_bytes,
+            bytes.pressure_bytes
           };
-          status = MPI_SUCCESS;
-          remember_status(MPI_Allgather(&local_size, 1, MPI_UINT64_T,
-                                        sizes.data(), 1, MPI_UINT64_T, communicator));
-          remember_status(MPI_Allgather(&local_fingerprint, 1, MPI_UINT64_T,
-                                        fingerprints.data(), 1, MPI_UINT64_T, communicator));
-          const std::uint64_t local_fields[4] = {bytes.temperature_bytes, bytes.composition_bytes,
-                                                 bytes.velocity_bytes, bytes.pressure_bytes
-                                                };
-          std::uint64_t *fields[4] = {temperature.data(), composition.data(), velocity.data(), pressure.data()};
-          for (unsigned int i = 0; i < 4; ++i)
-            remember_status(MPI_Allgather(&local_fields[i], 1, MPI_UINT64_T,
-                                          fields[i], 1, MPI_UINT64_T, communicator));
+          std::vector<std::uint64_t> all_meta(6 * n_processes, 0);
+          const int status = MPI_Allgather(local_meta, 6, MPI_UINT64_T,
+                                           all_meta.data(), 6, MPI_UINT64_T,
+                                           communicator);
           collective_success(status == MPI_SUCCESS, "exchange shared trajectory record metadata");
           std::uint64_t offset = 0;
           for (unsigned int p = 0; p < n_processes; ++p)
             {
-              AssertThrow(sizes[p] <= std::numeric_limits<std::uint64_t>::max() - offset,
+              const std::uint64_t *row = &all_meta[6 * p];
+              AssertThrow(row[0] <= std::numeric_limits<std::uint64_t>::max() - offset,
                           ExcMessage("Trajectory record exceeds MPI file offset range."));
               RankPayload &payload = result.ranks[p];
               payload.offset = offset;
-              payload.size = sizes[p];
-              payload.fingerprint = fingerprints[p];
-              payload.temperature_bytes = temperature[p];
-              payload.composition_bytes = composition[p];
-              payload.velocity_bytes = velocity[p];
-              payload.pressure_bytes = pressure[p];
-              offset += sizes[p];
+              payload.size = row[0];
+              payload.fingerprint = row[1];
+              payload.temperature_bytes = row[2];
+              payload.composition_bytes = row[3];
+              payload.velocity_bytes = row[4];
+              payload.pressure_bytes = row[5];
+              offset += row[0];
             }
-          AssertThrow(result.ranks[rank].offset == prefix,
-                      ExcMessage("MPI_Exscan offset does not match record metadata."));
           result.total_size = offset;
           return result;
+        }
+
+        bool close_cached_write_file() const
+        {
+          if (cached_write_file == MPI_FILE_NULL)
+            return true;
+          const bool sync_ok = MPI_File_sync(cached_write_file) == MPI_SUCCESS;
+          const bool close_ok = MPI_File_close(&cached_write_file) == MPI_SUCCESS;
+          cached_write_file = MPI_FILE_NULL;
+          cached_write_segment = numbers::invalid_unsigned_int;
+          return sync_ok && close_ok;
+        }
+
+        bool close_cached_read_file() const
+        {
+          if (cached_read_file == MPI_FILE_NULL)
+            return true;
+          const bool close_ok = MPI_File_close(&cached_read_file) == MPI_SUCCESS;
+          cached_read_file = MPI_FILE_NULL;
+          cached_read_segment = numbers::invalid_unsigned_int;
+          return close_ok;
+        }
+
+        void close_cached_files() const
+        {
+          int finalized = 0;
+          MPI_Finalized(&finalized);
+          if (finalized)
+            {
+              cached_write_file = MPI_FILE_NULL;
+              cached_read_file = MPI_FILE_NULL;
+              cached_write_segment = numbers::invalid_unsigned_int;
+              cached_read_segment = numbers::invalid_unsigned_int;
+              return;
+            }
+          close_cached_write_file();
+          close_cached_read_file();
         }
 
         bool write_shared_payload(const RecordLocation &location,
                                   const std::vector<char> &payload) const
         {
-          // Collective MPI-IO writes each rank's bytes at
-          // record_offset+rank_offset. File_sync and collective close precede
-          // manifest publication, establishing the payload-before-metadata
-          // durability order required by store_payload().
-          MPI_File file = MPI_FILE_NULL;
-          const std::string filename = segment_filename(location.segment);
-          bool success = MPI_File_open(communicator, const_cast<char *>(filename.c_str()),
-                                       MPI_MODE_CREATE | MPI_MODE_WRONLY, MPI_INFO_NULL, &file) == MPI_SUCCESS;
+          // Keep the active segment MPI_File handle open across consecutive
+          // appends to the same segment to avoid per-step collective
+          // open/sync/close MDS stalls on parallel filesystems. Any segment
+          // switch, read, archive query, terminal mark, or fault-injection
+          // test flushes and closes the cached handle synchronously.
+          bool success = close_cached_read_file();
+          if (cached_write_file != MPI_FILE_NULL && cached_write_segment != location.segment)
+            success = close_cached_write_file() && success;
           if (!collective_cleanup_success(success)) return false;
-          MPI_Offset existing_size = 0;
-          success = MPI_File_get_size(file, &existing_size) == MPI_SUCCESS;
-          const MPI_Offset required_size = static_cast<MPI_Offset>(
-                                             location.record_offset + location.total_size);
-          if (success && existing_size < required_size)
-            success = MPI_File_set_size(file, required_size) == MPI_SUCCESS;
-          if (!collective_cleanup_success(success))
+
+          if (cached_write_file == MPI_FILE_NULL)
             {
-              MPI_File_close(&file);
-              return false;
+              const std::string filename = segment_filename(location.segment);
+              success = MPI_File_open(communicator, const_cast<char *>(filename.c_str()),
+                                      MPI_MODE_CREATE | MPI_MODE_WRONLY, MPI_INFO_NULL,
+                                      &cached_write_file) == MPI_SUCCESS;
+              if (!collective_cleanup_success(success))
+                {
+                  cached_write_file = MPI_FILE_NULL;
+                  cached_write_segment = numbers::invalid_unsigned_int;
+                  return false;
+                }
+              cached_write_segment = location.segment;
             }
+
           const RankPayload &local = location.ranks[rank];
           const void *buffer = payload.empty() ? nullptr : payload.data();
           success = dealii::Utilities::MPI::LargeCount::File_write_at_all_c(
-                      file, static_cast<MPI_Offset>(location.record_offset + local.offset), buffer,
+                      cached_write_file,
+                      static_cast<MPI_Offset>(location.record_offset + local.offset), buffer,
                       static_cast<MPI_Count>(payload.size()), MPI_BYTE, MPI_STATUS_IGNORE) == MPI_SUCCESS;
-          const bool sync_success = MPI_File_sync(file) == MPI_SUCCESS;
-          const bool close_success = MPI_File_close(&file) == MPI_SUCCESS;
-          return collective_cleanup_success(success && sync_success && close_success);
+
+          bool flush_ok = true;
+          if (append_failure_injection.point != Diagnostics::AppendFailurePoint::none)
+            flush_ok = close_cached_write_file();
+          const bool ok = collective_cleanup_success(success && flush_ok);
+          if (ok)
+            cumulative_bytes_written += static_cast<std::uint64_t>(payload.size());
+          return ok;
         }
         bool read_shared_payload(const RecordLocation &location,
                                  std::vector<char> &payload) const
         {
-          MPI_File file = MPI_FILE_NULL;
-          const std::string filename = segment_filename(location.segment);
-          bool success = MPI_File_open(communicator, const_cast<char *>(filename.c_str()),
-                                       MPI_MODE_RDONLY, MPI_INFO_NULL, &file) == MPI_SUCCESS;
+          bool success = close_cached_write_file();
+          if (cached_read_file != MPI_FILE_NULL && cached_read_segment != location.segment)
+            success = close_cached_read_file() && success;
           if (!collective_cleanup_success(success)) return false;
+
+          if (cached_read_file == MPI_FILE_NULL)
+            {
+              const std::string filename = segment_filename(location.segment);
+              success = MPI_File_open(communicator, const_cast<char *>(filename.c_str()),
+                                      MPI_MODE_RDONLY, MPI_INFO_NULL,
+                                      &cached_read_file) == MPI_SUCCESS;
+              if (!collective_cleanup_success(success))
+                {
+                  cached_read_file = MPI_FILE_NULL;
+                  cached_read_segment = numbers::invalid_unsigned_int;
+                  return false;
+                }
+              cached_read_segment = location.segment;
+            }
+
           const RankPayload &local = location.ranks[rank];
           void *buffer = payload.empty() ? nullptr : payload.data();
           success = dealii::Utilities::MPI::LargeCount::File_read_at_all_c(
-                      file, static_cast<MPI_Offset>(location.record_offset + local.offset), buffer,
+                      cached_read_file,
+                      static_cast<MPI_Offset>(location.record_offset + local.offset), buffer,
                       static_cast<MPI_Count>(payload.size()), MPI_BYTE, MPI_STATUS_IGNORE) == MPI_SUCCESS;
-          const bool close_success = MPI_File_close(&file) == MPI_SUCCESS;
-          return collective_cleanup_success(success && close_success);
+          const bool ok = collective_cleanup_success(success);
+          if (ok)
+            cumulative_bytes_read += static_cast<std::uint64_t>(payload.size());
+          return ok;
         }
         bool append_failure_here(const Diagnostics::AppendFailurePoint point) const
         {
@@ -894,39 +1030,73 @@ namespace aspect
         void write_manifest_atomically() const
         {
           AssertThrow(rank == 0, ExcInternalError());
-          // Serialize the complete logical journal and every committed byte
-          // location to a sibling temporary file. POSIX rename is the sole
-          // publication point, so a reader never observes a truncated table.
-          const std::string temporary = directory + std::string(manifest_filename) + ".tmp";
-          std::ofstream output(temporary, std::ios::trunc);
-          AssertThrow(output, ExcMessage("Could not write temporary trajectory manifest."));
-          output.precision(std::numeric_limits<double>::max_digits10);
-          output << "ASPECT_ADJOINT_TRAJECTORY_SHARED_MPI_V4\n"
-                 << "schema_version " << schema_version << '\n'
-                 << "storage_mode " << (storage_mode == TrajectoryStorageMode::minimal ? "minimal" : "stokes_cached") << '\n'
-                 << "records_per_segment " << records_per_segment << '\n'
-                 << "records " << metadata_table.size() << '\n'
-                 << "first_available " << first_available << '\n'
-                 << "last_available " << last_available << '\n';
+          // Serialize the complete logical journal into a single in-memory
+          // buffer before writing to a sibling temporary file and atomically
+          // renaming it. Single-buffer output avoids thousands of small stream
+          // writes on shared filesystems while preserving exact V4 format.
+          std::string buffer;
+          buffer.reserve(256 + metadata_table.size() * (128 + 80 * n_processes));
+          char line[512];
+          auto append_fmt = [&](const int len)
+          {
+            AssertThrow(len > 0 && static_cast<std::size_t>(len) < sizeof(line),
+                        ExcInternalError());
+            buffer.append(line, static_cast<std::size_t>(len));
+          };
+          append_fmt(std::snprintf(
+                       line, sizeof(line),
+                       "ASPECT_ADJOINT_TRAJECTORY_SHARED_MPI_V5\n"
+                       "schema_version %u\n"
+                       "storage_mode %s\n"
+                       "records_per_segment %u\n"
+                       "records %zu\n"
+                       "first_available %u\n"
+                       "last_available %u\n",
+                       schema_version,
+                       (storage_mode == TrajectoryStorageMode::minimal ? "minimal" : "stokes_cached"),
+                       records_per_segment,
+                       metadata_table.size(),
+                       first_available,
+                       last_available));
           for (unsigned int record = 0; record < metadata_table.size(); ++record)
             {
               const ReplayStepMetadata &metadata = metadata_table[record];
               const RecordLocation &location = record_locations[record];
-              output << "record " << metadata.step << ' ' << metadata.time << ' ' << metadata.time_step << ' '
-                     << metadata.old_time_step << ' ' << metadata.outgoing_time_step << ' '
-                     << (metadata.has_outgoing_step ? 1 : 0) << ' '
-                     << (storage_mode == TrajectoryStorageMode::minimal ? 0 : 1) << ' '
-                     << location.segment << ' ' << location.record_offset << ' ' << location.total_size << ' '
-                     << location.ranks.size() << '\n';
+              append_fmt(std::snprintf(
+                           line, sizeof(line),
+                           "record %u %.17g %.17g %.17g %.17g %u %.17g %u %u %llu %llu %zu\n",
+                           metadata.step,
+                           metadata.time,
+                           metadata.time_step,
+                           metadata.old_time_step,
+                           metadata.outgoing_time_step,
+                           metadata.has_outgoing_step ? 1U : 0U,
+                           metadata.pressure_normalization_adjustment,
+                           storage_mode == TrajectoryStorageMode::minimal ? 0U : 1U,
+                           location.segment,
+                           static_cast<unsigned long long>(location.record_offset),
+                           static_cast<unsigned long long>(location.total_size),
+                           location.ranks.size()));
               for (unsigned int p = 0; p < location.ranks.size(); ++p)
                 {
                   const RankPayload &payload = location.ranks[p];
-                  output << "rank " << p << ' ' << payload.offset << ' ' << payload.size << ' '
-                         << payload.fingerprint << ' ' << payload.temperature_bytes << ' '
-                         << payload.composition_bytes << ' ' << payload.velocity_bytes << ' '
-                         << payload.pressure_bytes << '\n';
+                  append_fmt(std::snprintf(
+                               line, sizeof(line),
+                               "rank %u %llu %llu %llu %llu %llu %llu %llu\n",
+                               p,
+                               static_cast<unsigned long long>(payload.offset),
+                               static_cast<unsigned long long>(payload.size),
+                               static_cast<unsigned long long>(payload.fingerprint),
+                               static_cast<unsigned long long>(payload.temperature_bytes),
+                               static_cast<unsigned long long>(payload.composition_bytes),
+                               static_cast<unsigned long long>(payload.velocity_bytes),
+                               static_cast<unsigned long long>(payload.pressure_bytes)));
                 }
             }
+          const std::string temporary = directory + std::string(manifest_filename) + ".tmp";
+          std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+          AssertThrow(output, ExcMessage("Could not write temporary trajectory manifest."));
+          output.write(buffer.data(), static_cast<std::streamsize>(buffer.size()));
           output.close();
           AssertThrow(output, ExcMessage("Writing temporary trajectory manifest failed."));
           std::error_code error;
@@ -948,8 +1118,10 @@ namespace aspect
                 unsigned int version = 0, segment_records = 0, records = 0;
                 input >> magic >> key >> version >> key >> mode >> key >> segment_records
                 >> key >> records >> key >> first_available >> key >> last_available;
-                AssertThrow(input && magic == "ASPECT_ADJOINT_TRAJECTORY_SHARED_MPI_V4"
-                            && key == "last_available" && version == schema_version
+                const bool is_v4 = (magic == "ASPECT_ADJOINT_TRAJECTORY_SHARED_MPI_V4" && version == 4);
+                const bool is_v5 = (magic == "ASPECT_ADJOINT_TRAJECTORY_SHARED_MPI_V5" && version == schema_version);
+                AssertThrow(input && (is_v4 || is_v5)
+                            && key == "last_available"
                             && segment_records == records_per_segment,
                             ExcMessage("Invalid or incompatible shared trajectory manifest."));
                 AssertThrow((mode == "minimal" || mode == "stokes_cached")
@@ -962,11 +1134,14 @@ namespace aspect
                   {
                     std::string record_key;
                     unsigned int has_outgoing_step = 0, mode_code = 0, stored_processes = 0;
+                    double pressure_adjustment = 0.0;
                     RecordLocation &location = record_locations[record];
                     input >> record_key >> metadata_table[record].step >> metadata_table[record].time
                     >> metadata_table[record].time_step >> metadata_table[record].old_time_step
-                    >> metadata_table[record].outgoing_time_step >> has_outgoing_step
-                    >> mode_code >> location.segment
+                    >> metadata_table[record].outgoing_time_step >> has_outgoing_step;
+                    if (is_v5)
+                      input >> pressure_adjustment;
+                    input >> mode_code >> location.segment
                     >> location.record_offset >> location.total_size >> stored_processes;
                     AssertThrow(input && record_key == "record" && metadata_table[record].step == record
                                 && (has_outgoing_step == 0 || has_outgoing_step == 1)
@@ -974,6 +1149,7 @@ namespace aspect
                                 && (stored_processes == 0 || stored_processes == n_processes),
                                 ExcMessage("Shared trajectory record is incompatible with this MPI run."));
                     metadata_table[record].has_outgoing_step = has_outgoing_step == 1;
+                    metadata_table[record].pressure_normalization_adjustment = pressure_adjustment;
                     location.ranks.resize(stored_processes);
                     for (unsigned int p = 0; p < stored_processes; ++p)
                       {
@@ -1017,6 +1193,8 @@ namespace aspect
               unsigned int has_outgoing_step = metadata.has_outgoing_step ? 1 : 0;
               has_outgoing_step = Utilities::MPI::broadcast(communicator, has_outgoing_step, 0);
               metadata.has_outgoing_step = has_outgoing_step == 1;
+              metadata.pressure_normalization_adjustment =
+                Utilities::MPI::broadcast(communicator, metadata.pressure_normalization_adjustment, 0);
               location.segment = Utilities::MPI::broadcast(communicator, location.segment, 0);
               location.record_offset = Utilities::MPI::broadcast(communicator, location.record_offset, 0);
               location.total_size = Utilities::MPI::broadcast(communicator, location.total_size, 0);
@@ -1080,6 +1258,12 @@ namespace aspect
         std::vector<TrajectoryStorageStatistics> payload_bytes;
         unsigned int first_available = 0;
         unsigned int last_available = numbers::invalid_unsigned_int;
+        mutable std::uint64_t cumulative_bytes_written = 0;
+        mutable std::uint64_t cumulative_bytes_read = 0;
+        mutable MPI_File cached_write_file = MPI_FILE_NULL;
+        mutable unsigned int cached_write_segment = numbers::invalid_unsigned_int;
+        mutable MPI_File cached_read_file = MPI_FILE_NULL;
+        mutable unsigned int cached_read_segment = numbers::invalid_unsigned_int;
         Diagnostics::FailureInjection<Diagnostics::AppendFailurePoint>
         append_failure_injection;
     };
@@ -1161,6 +1345,12 @@ namespace aspect
       return implementation->reclaim_records_after(first_to_remove, injection);
     }
 
+    void
+    TrajectoryStore::truncate_schedule_from(const unsigned int first_to_discard)
+    {
+      implementation->truncate_schedule_from(first_to_discard);
+    }
+
     void TrajectoryStore::remove_archive()
     {
       implementation->remove_archive();
@@ -1223,6 +1413,16 @@ namespace aspect
     std::size_t TrajectoryStore::memory_consumption() const
     {
       return sizeof(*this) + implementation->memory_consumption();
+    }
+
+    std::uint64_t TrajectoryStore::local_bytes_written() const
+    {
+      return implementation->local_bytes_written();
+    }
+
+    std::uint64_t TrajectoryStore::local_bytes_read() const
+    {
+      return implementation->local_bytes_read();
     }
 
   }

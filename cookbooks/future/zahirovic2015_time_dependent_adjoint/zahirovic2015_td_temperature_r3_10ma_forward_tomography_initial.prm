@@ -1,0 +1,55 @@
+# r=3, 10 Ma forward sensitivity experiment.
+#
+# This deliberately uses the present-day tomography-derived temperature field
+# as the t=0 initial condition, then advances it through the same inverted
+# Zahirovic-2015 boundary-velocity sequence as the 10 Ma adjoint case. It is
+# a forward-only diagnostic: no trajectory archive, adjoint sweep, or initial-
+# temperature optimization is run.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_capacity.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r3-10ma-forward-tomography-initial-384/output
+set Resume computation = false
+set End time = 10e6
+set Nonlinear solver scheme = single Advection, single Stokes
+
+subsection Checkpointing
+  set Time between checkpoint = 1200
+  set Number of checkpoints to keep = 3
+end
+
+subsection Termination criteria
+  set Termination criteria = end time
+end
+
+subsection Initial temperature model
+  set Model name = ascii data
+  subsection Ascii data model
+    # This is the same structured-data field used as the present-day terminal
+    # observation in the adjoint case. Its r,phi,theta coordinates are read
+    # by the same AsciiDataInitial infrastructure.
+    set Data directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/input
+    set Data file name = tomography_temperature_observation_273_2273.txt
+    set Scale factor = 1.0
+  end
+end
+
+subsection Adjoint
+  # With the ordinary forward solver scheme above, this section does not
+  # activate the time-dependent adjoint workflow. Retain kernel mode for an
+  # unambiguous forward-only input.
+  set Solve mode = kernel
+  subsection Diagnostics
+    set Output terminal seed diagnostics = false
+  end
+end
+
+subsection Postprocess
+  set List of postprocessors = basic statistics, visualization
+  subsection Visualization
+    # Output the evolving temperature and flow every 1 Ma. This keeps the
+    # diagnostic output compact while preserving an interpretable time series.
+    set Time between graphical output = 1e6
+    set Output format = vtu
+    set Number of grouped files = 1
+  end
+end

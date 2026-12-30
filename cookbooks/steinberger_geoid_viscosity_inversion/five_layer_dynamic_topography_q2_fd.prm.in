@@ -1,0 +1,32 @@
+# Component test for the five-layer viscosity-control adjoint.
+#
+# Keep the same r=2 shell, material model, forward Stokes solve, and q_2
+# control as the self-gravitating-geoid finite difference.  Replace only the
+# observation by a zero-target surface dynamic-topography functional.  Thus a
+# successful central difference verifies the CBF reduced-stress -> physical
+# Stokes-adjoint path independently of the self-gravitating spectral operator.
+include $ASPECT_SOURCE_DIR/cookbooks/steinberger_geoid_viscosity_inversion/five_layer_gradient_smoke.prm
+
+set Output directory = @OUTPUT_DIRECTORY@
+
+subsection Mesh refinement
+  set Initial global refinement = 2
+end
+
+subsection Material model
+  subsection Tomography radial viscosity
+    set Layer log10 reference viscosities = @LAYER_LOG10_VISCOSITIES@
+  end
+end
+
+subsection Adjoint
+  set List of objectives = dynamic topography
+  subsection Dynamic topography
+    set Target topography model = function
+    subsection Function
+      set Coordinate system = spherical
+      set Variable names = r,phi,theta
+      set Function expression = 0
+    end
+  end
+end

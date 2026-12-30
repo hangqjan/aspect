@@ -69,6 +69,17 @@ namespace aspect
         Tensor<1,dim>
         boundary_velocity (const types::boundary_id boundary_indicator,
                            const Point<dim> &position) const = 0;
+
+        /**
+         * Reset mutable runtime state before an in-memory forward evaluation
+         * restores the simulator to an earlier time. The default implementation
+         * is a no-op because most boundary-velocity plugins derive their value
+         * solely from the current simulator time.
+         */
+        virtual
+        void
+        reset_runtime_state_for_new_evaluation ()
+        {}
     };
 
     /**
@@ -88,6 +99,13 @@ namespace aspect
         Tensor<1,dim>
         boundary_velocity (const types::boundary_id boundary_indicator,
                            const Point<dim> &position) const;
+
+        /**
+         * Reset stateful boundary-velocity plugins after an in-memory adjoint
+         * evaluation restores the simulator time.
+         */
+        void
+        reset_runtime_state_for_new_evaluation ();
 
         /**
          * A function that is used to register boundary velocity objects in such

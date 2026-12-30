@@ -100,6 +100,27 @@ TEST_CASE("initial-temperature control eliminates affine rows and uses P transpo
   mass->vmult(mass_m, m);
   REQUIRE(m * mass_m > 0.0);
 
+  // The temperature prior uses M_c + ell^2 K_c, but it deliberately does
+  // not replace the ROL L2 metric M_c.  Verify that the matrix-free wrapper
+  // is exactly this reduced H1 form.
+  control.assemble_stiffness_matrix(mapping, dealii::QGauss<dim>(2));
+  const auto stiffness = control.stiffness_matrix();
+  constexpr double smoothing_length = .25;
+  aspect::LinearAlgebra::Vector h1_m(m);
+  control.apply_h1_regularization_operator(m, smoothing_length, h1_m);
+  aspect::LinearAlgebra::Vector stiffness_m(m);
+  stiffness->vmult(stiffness_m, m);
+  aspect::LinearAlgebra::Vector expected_h1_m(mass_m);
+  expected_h1_m.add(smoothing_length * smoothing_length, stiffness_m);
+  aspect::LinearAlgebra::Vector h1_difference(h1_m);
+  h1_difference -= expected_h1_m;
+  const double h1_operator_error = h1_difference.l2_norm();
+  std::cout << "H1 prior operator error=" << h1_operator_error
+            << ", control volume=" << control.control_domain_volume() << '\n';
+  REQUIRE(h1_operator_error < 1e-12);
+  REQUIRE(control.control_domain_volume() == Approx(1.0).margin(1e-12));
+  REQUIRE(m * h1_m >= m * mass_m - 1e-12);
+
   aspect::LinearAlgebra::Vector v(m);
   for (const auto index : v.locally_owned_elements())
     v[index] = 2.0 - index;

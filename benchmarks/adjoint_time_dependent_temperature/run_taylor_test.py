@@ -52,7 +52,9 @@ def write_prm(base_prm: pathlib.Path,
         # Appending a second Adjoint subsection intentionally overrides the
         # base benchmark without changing its physics or included files.
         prm_text += ("\nsubsection Adjoint\n"
-                     f"  set Trajectory storage mode = {trajectory_storage_mode}\n"
+                     "  subsection Time dependent\n"
+                     f"    set Trajectory storage mode = {trajectory_storage_mode}\n"
+                     "  end\n"
                      "end\n")
     prm_path = run_dir / "input.prm"
     prm_path.write_text(prm_text)

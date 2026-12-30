@@ -22,7 +22,9 @@ namespace
                     const double step_tolerance,
                     const double trust_region_radius,
                     const double lower_bound,
-                    const double upper_bound)
+                    const double upper_bound,
+                    const double physical_temperature_lower_bound = 0.0,
+                    const double physical_temperature_upper_bound = 1.0)
   {
     aspect::Adjoint::validate_initial_temperature_optimization_parameters(
       history_size,
@@ -30,7 +32,9 @@ namespace
       step_tolerance,
       trust_region_radius,
       lower_bound,
-      upper_bound);
+      upper_bound,
+      physical_temperature_lower_bound,
+      physical_temperature_upper_bound);
   }
 }
 
@@ -46,5 +50,8 @@ TEST_CASE("initial-temperature optimizer scalar parameters reject invalid values
   REQUIRE_THROWS_AS(validate_or_throw(3, 0.0, 1e-12, 1e-3, -1e-2, 1e-2),
                     std::invalid_argument);
   REQUIRE_THROWS_AS(validate_or_throw(3, 1e-8, 0.0, 1e-3, -1e-2, 1e-2),
+                    std::invalid_argument);
+  REQUIRE_THROWS_AS(validate_or_throw(3, 1e-8, 1e-12, 1e-3, -1e-2, 1e-2,
+                                      3500.0, 273.0),
                     std::invalid_argument);
 }

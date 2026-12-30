@@ -1,0 +1,20 @@
+# Direct r=4 counterpart of the original r=3, 10 Ma unregularized
+# depth-profile inversion. It deliberately retains the original objective
+# scale, bounds, L-BFGS history, forcing, and initial-temperature profile;
+# only Initial global refinement changes from 3 to 4.
+include $ASPECT_SOURCE_DIR/cookbooks/future/zahirovic2015_time_dependent_adjoint/zahirovic2015_td_temperature_r3_10ma_lbfgs_bounds_192.prm
+
+set Output directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r4-10ma-lbfgs-depth-profile-unregularized-384/output
+
+subsection Mesh refinement
+  set Initial global refinement = 4
+end
+
+subsection Adjoint
+  subsection Optimization
+    set Maximum iterations = 120
+    set Initial temperature regularization = 0
+    set Optimization state directory = /scratch/usr/bbkhangq/runs/aspect-time-dependent-zahirovic2015-adjoint/r4-10ma-lbfgs-depth-profile-unregularized-384/output/optimization_state
+    set Resume optimization state = false
+  end
+end
